@@ -1,0 +1,470 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isValidCurrency(c) {
+      return c in ['MAD', 'USD', 'EUR'];
+    }
+
+    function isValidPhone(val) {
+      return val is string && val.size() <= 24 && (val.size() == 0 || val.matches('^\\+?[0-9\\s\\-()]{6,22}$'));
+    }
+
+    function isSafeOptionalUrl(val) {
+      return val is string && val.size() <= 500 &&
+        (val.size() == 0 || val.matches('^https://.*'));
+    }
+
+    function isValidLat(val) {
+      return val is number && val >= -90 && val <= 90;
+    }
+
+    function isValidLng(val) {
+      return val is number && val >= -180 && val <= 180;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidStringList(items, maxItems, maxLen) {
+      return items is list &&
+        items.size() >= 1 &&
+        items.size() <= maxItems &&
+        items[0] is string &&
+        items[0].size() >= 1 &&
+        items[0].size() <= maxLen;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60 &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 60 &&
+        data.country is string && data.country.size() >= 2 && data.country.size() <= 60 &&
+        (!('whatsappNumber' in data) || isValidPhone(data.whatsappNumber)) &&
+        data.deliveryInCity is bool &&
+        data.deliveryFeeMad is number && data.deliveryFeeMad >= 0 && data.deliveryFeeMad <= 10000 &&
+        isValidCurrency(data.preferredCurrency) &&
+        (!('accountRole' in data) || data.accountRole in ['BUYER', 'SELLER']) &&
+        (!('latitude' in data) || isValidLat(data.latitude)) &&
+        (!('longitude' in data) || isValidLng(data.longitude)) &&
+        data.sellerBadgeStatus in ['UNVERIFIED', 'PENDING', 'VERIFIED', 'REJECTED'] &&
+        data.createdAt is timestamp &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSellerKyc(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.fullName is string && data.fullName.size() >= 4 && data.fullName.size() <= 100 &&
+        data.documentType in ['NATIONAL_ID', 'PASSPORT', 'DRIVER_LICENSE'] &&
+        data.maskedIdSuffix is string && data.maskedIdSuffix.size() >= 2 && data.maskedIdSuffix.size() <= 20 &&
+        data.idNumberHash is string && data.idNumberHash.size() == 64 && data.idNumberHash.matches('^[0-9a-f]{64}$') &&
+        data.country is string && data.country.size() >= 2 && data.country.size() <= 60 &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 60 &&
+        data.verificationStatus in ['PENDING', 'VERIFIED', 'REJECTED'] &&
+        data.hasDocumentPhoto is bool &&
+        data.hasSelfieCapture is bool &&
+        (!('phoneConfirmed' in data) || data.phoneConfirmed is bool) &&
+        isValidLat(data.latitude) &&
+        isValidLng(data.longitude) &&
+        data.createdAt is timestamp &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFriend(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.friendId is string && isValidId(data.friendId) &&
+        data.friendName is string && data.friendName.size() >= 1 && data.friendName.size() <= 60 &&
+        data.friendCity is string && data.friendCity.size() <= 60 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidSavedBroadcast(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.streamId is string && isValidId(data.streamId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+        data.sellerName is string && data.sellerName.size() >= 2 && data.sellerName.size() <= 60 &&
+        data.sellerCity is string && data.sellerCity.size() <= 60 &&
+        data.category is string && data.category.size() <= 50 &&
+        data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
+        data.clipSummaries is list && data.clipSummaries.size() <= 20 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidLiveStream(data) {
+      return data.sellerId is string && data.sellerId.size() >= 1 && data.sellerId.size() <= 128 &&
+        data.sellerName is string && data.sellerName.size() >= 2 && data.sellerName.size() <= 60 &&
+        data.sellerCity is string && data.sellerCity.size() >= 2 && data.sellerCity.size() <= 60 &&
+        data.sellerCountry is string && data.sellerCountry.size() >= 2 && data.sellerCountry.size() <= 60 &&
+        data.sellerVerified is bool &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
+        data.category is string && data.category.size() >= 2 && data.category.size() <= 50 &&
+        data.coverKey in ['fashion', 'sneakers', 'beauty', 'tech'] &&
+        (!('whatsappNumber' in data) || isValidPhone(data.whatsappNumber)) &&
+        data.deliveryInCity is bool &&
+        data.deliveryFeeMad is number && data.deliveryFeeMad >= 0 && data.deliveryFeeMad <= 10000 &&
+        isValidCurrency(data.currency) &&
+        (!('latitude' in data) || isValidLat(data.latitude)) &&
+        (!('longitude' in data) || isValidLng(data.longitude)) &&
+        data.status in ['LIVE', 'ENDED'] &&
+        data.viewerCount is int && data.viewerCount >= 0 && data.viewerCount <= 10000000 &&
+        data.likeCount is int && data.likeCount >= 0 && data.likeCount <= 100000000 &&
+        data.createdAt is timestamp &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProduct(data) {
+      return data.sellerId is string && data.sellerId.size() >= 1 && data.sellerId.size() <= 128 &&
+        data.streamId is string && isValidId(data.streamId) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 400)) &&
+        data.category is string && data.category.size() >= 2 && data.category.size() <= 50 &&
+        data.price is number && data.price > 0 && data.price <= 1000000 &&
+        isValidCurrency(data.currency) &&
+        data.stockQuantity is int && data.stockQuantity >= 0 && data.stockQuantity <= 100000 &&
+        isValidStringList(data.colors, 12, 30) &&
+        isValidStringList(data.sizes, 16, 20) &&
+        data.deliveryInCity is bool &&
+        (!('imageUrl' in data) || isSafeOptionalUrl(data.imageUrl)) &&
+        data.createdAt is timestamp &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChatMessage(data) {
+      return data.streamId is string && isValidId(data.streamId) &&
+        data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 240 &&
+        data.sellerMessage is bool &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidOrder(data) {
+      return data.buyerId is string && data.buyerId.size() >= 1 && data.buyerId.size() <= 128 &&
+        data.sellerId is string && data.sellerId.size() >= 1 && data.sellerId.size() <= 128 &&
+        data.streamId is string && isValidId(data.streamId) &&
+        data.productId is string && isValidId(data.productId) &&
+        data.productName is string && data.productName.size() >= 2 && data.productName.size() <= 80 &&
+        data.selectedColor is string && data.selectedColor.size() >= 1 && data.selectedColor.size() <= 30 &&
+        data.selectedSize is string && data.selectedSize.size() >= 1 && data.selectedSize.size() <= 20 &&
+        data.quantity is int && data.quantity >= 1 && data.quantity <= 999 &&
+        data.unitPrice is number && data.unitPrice > 0 && data.unitPrice <= 1000000 &&
+        data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 10000 &&
+        data.totalPrice is number && data.totalPrice > 0 && data.totalPrice <= 10000000 &&
+        data.totalPrice >= (data.unitPrice * data.quantity + data.deliveryFee - 0.01) &&
+        data.totalPrice <= (data.unitPrice * data.quantity + data.deliveryFee + 0.01) &&
+        isValidCurrency(data.currency) &&
+        data.paymentMethod in ['COD', 'BANK_TRANSFER', 'CARD_REQUEST', 'WHATSAPP_DIRECT'] &&
+        data.deliveryMode in ['SAME_CITY', 'NATIONAL_SHIPPING', 'PICKUP'] &&
+        data.buyerCity is string && data.buyerCity.size() >= 2 && data.buyerCity.size() <= 60 &&
+        data.buyerAddress is string && data.buyerAddress.size() >= 4 && data.buyerAddress.size() <= 200 &&
+        isValidPhone(data.buyerPhone) && data.buyerPhone.size() >= 6 &&
+        data.status in ['PENDING', 'CONFIRMED', 'SHIPPED', 'COMPLETED', 'CANCELLED'] &&
+        data.createdAt is timestamp &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSellerReview(data) {
+      return data.sellerId is string && data.sellerId.size() >= 1 && data.sellerId.size() <= 128 &&
+        data.reviewerId is string && data.reviewerId.size() >= 1 && data.reviewerId.size() <= 128 &&
+        data.reviewerName is string && data.reviewerName.size() >= 1 && data.reviewerName.size() <= 60 &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        data.comment is string && data.comment.size() >= 2 && data.comment.size() <= 300 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    // --- Collection: /admins/{adminUid} ---
+    match /admins/{adminUid} {
+      allow read, write: if false;
+    }
+
+    // --- Collection: /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().sellerBadgeStatus == 'UNVERIFIED' &&
+        incoming().keys().hasAll(['userId', 'displayName', 'city', 'country', 'deliveryInCity', 'deliveryFeeMad', 'preferredCurrency', 'sellerBadgeStatus', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'city', 'country', 'whatsappNumber', 'deliveryInCity', 'deliveryFeeMad', 'preferredCurrency', 'accountRole', 'latitude', 'longitude', 'sellerBadgeStatus', 'createdAt', 'updatedAt']) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) && (
+          isAdmin() || (
+            request.auth.uid == userId &&
+            incoming().userId == existing().userId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().sellerBadgeStatus in ['UNVERIFIED', 'PENDING'] &&
+            (existing().sellerBadgeStatus != 'VERIFIED' || incoming().sellerBadgeStatus == 'VERIFIED') &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'city', 'country', 'whatsappNumber', 'deliveryInCity', 'deliveryFeeMad', 'preferredCurrency', 'accountRole', 'latitude', 'longitude', 'sellerBadgeStatus', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+
+      // --- Subcollection: /users/{userId}/private_kyc/{docId} ---
+      match /private_kyc/{docId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(docId) && (request.auth.uid == userId || isAdmin());
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          request.auth.uid == userId &&
+          incoming().userId == request.auth.uid &&
+          incoming().verificationStatus == 'PENDING' &&
+          incoming().keys().hasAll(['userId', 'fullName', 'documentType', 'maskedIdSuffix', 'idNumberHash', 'country', 'city', 'verificationStatus', 'hasDocumentPhoto', 'hasSelfieCapture', 'latitude', 'longitude', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'fullName', 'documentType', 'maskedIdSuffix', 'idNumberHash', 'country', 'city', 'verificationStatus', 'hasDocumentPhoto', 'hasSelfieCapture', 'phoneConfirmed', 'latitude', 'longitude', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidSellerKyc(incoming());
+
+        allow update: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          isValidSellerKyc(incoming()) && (
+            isAdmin() || (
+              request.auth.uid == userId &&
+              incoming().userId == existing().userId &&
+              incoming().createdAt == existing().createdAt &&
+              existing().verificationStatus != 'VERIFIED' &&
+              incoming().verificationStatus == 'PENDING' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'documentType', 'maskedIdSuffix', 'idNumberHash', 'country', 'city', 'verificationStatus', 'hasDocumentPhoto', 'hasSelfieCapture', 'phoneConfirmed', 'latitude', 'longitude', 'updatedAt'])
+            )
+          );
+
+        allow delete: if false;
+      }
+
+      // --- Subcollection: /users/{userId}/friends/{friendId} ---
+      match /friends/{friendId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(friendId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(friendId) &&
+          request.auth.uid == userId &&
+          incoming().userId == request.auth.uid &&
+          incoming().friendId == friendId &&
+          incoming().friendId != request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'friendId', 'friendName', 'friendCity', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'friendId', 'friendName', 'friendCity', 'createdAt']) &&
+          isValidFriend(incoming());
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(friendId) && request.auth.uid == userId;
+      }
+
+      // --- Subcollection: /users/{userId}/saved_streams/{recordId} ---
+      match /saved_streams/{recordId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(recordId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(recordId) &&
+          request.auth.uid == userId &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'streamId', 'title', 'sellerName', 'sellerCity', 'category', 'durationSeconds', 'clipSummaries', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'streamId', 'title', 'sellerName', 'sellerCity', 'category', 'durationSeconds', 'clipSummaries', 'createdAt']) &&
+          isValidSavedBroadcast(incoming());
+
+        allow update: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(recordId) &&
+          request.auth.uid == userId &&
+          incoming().userId == existing().userId &&
+          incoming().streamId == existing().streamId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['clipSummaries', 'durationSeconds', 'title']) &&
+          isValidSavedBroadcast(incoming());
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(recordId) && request.auth.uid == userId;
+      }
+    }
+
+    // --- Collection: /live_streams/{streamId} ---
+    match /live_streams/{streamId} {
+      allow get: if isSignedIn() && isValidId(streamId);
+      allow list: if isSignedIn() && (resource.data.status == 'LIVE' || resource.data.sellerId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        isValidId(streamId) &&
+        incoming().sellerId == request.auth.uid &&
+        incoming().sellerVerified == false &&
+        incoming().viewerCount == 1 &&
+        incoming().likeCount == 0 &&
+        incoming().keys().hasAll(['sellerId', 'sellerName', 'sellerCity', 'sellerCountry', 'sellerVerified', 'title', 'category', 'coverKey', 'deliveryInCity', 'deliveryFeeMad', 'currency', 'status', 'viewerCount', 'likeCount', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['sellerId', 'sellerName', 'sellerCity', 'sellerCountry', 'sellerVerified', 'title', 'category', 'coverKey', 'whatsappNumber', 'deliveryInCity', 'deliveryFeeMad', 'currency', 'latitude', 'longitude', 'status', 'viewerCount', 'likeCount', 'createdAt', 'updatedAt']) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidLiveStream(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(streamId) &&
+        isValidLiveStream(incoming()) && (
+          isAdmin() || (
+            existing().sellerId == request.auth.uid &&
+            incoming().sellerId == existing().sellerId &&
+            incoming().sellerVerified == existing().sellerVerified &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'coverKey', 'whatsappNumber', 'deliveryInCity', 'deliveryFeeMad', 'currency', 'latitude', 'longitude', 'status', 'updatedAt'])
+          ) || (
+            existing().status == 'LIVE' &&
+            incoming().likeCount == existing().likeCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['likeCount', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(streamId) && (existing().sellerId == request.auth.uid || isAdmin());
+
+      match /products/{productId} {
+        allow get: if isSignedIn() && isValidId(streamId) && isValidId(productId);
+        allow list: if isSignedIn() && resource.data.streamId == streamId;
+
+        allow create: if isSignedIn() &&
+          isValidId(streamId) &&
+          isValidId(productId) &&
+          incoming().sellerId == request.auth.uid &&
+          incoming().streamId == streamId &&
+          incoming().keys().hasAll(['sellerId', 'streamId', 'name', 'category', 'price', 'currency', 'stockQuantity', 'colors', 'sizes', 'deliveryInCity', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['sellerId', 'streamId', 'name', 'description', 'category', 'price', 'currency', 'stockQuantity', 'colors', 'sizes', 'deliveryInCity', 'imageUrl', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidProduct(incoming()) &&
+          exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
+          get(/databases/$(database)/documents/live_streams/$(streamId)).data.sellerId == request.auth.uid;
+
+        allow update: if isSignedIn() &&
+          isValidId(streamId) &&
+          isValidId(productId) &&
+          isValidProduct(incoming()) && (
+            isAdmin() || (
+              existing().sellerId == request.auth.uid &&
+              incoming().sellerId == existing().sellerId &&
+              incoming().streamId == existing().streamId &&
+              incoming().createdAt == existing().createdAt &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'category', 'price', 'currency', 'stockQuantity', 'colors', 'sizes', 'deliveryInCity', 'imageUrl', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isSignedIn() && isValidId(streamId) && isValidId(productId) &&
+          (existing().sellerId == request.auth.uid || isAdmin());
+      }
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(streamId) && isValidId(messageId);
+        allow list: if isSignedIn() && resource.data.streamId == streamId;
+
+        allow create: if isSignedIn() &&
+          isValidId(streamId) &&
+          isValidId(messageId) &&
+          incoming().streamId == streamId &&
+          incoming().senderId == request.auth.uid &&
+          incoming().keys().hasAll(['streamId', 'senderId', 'senderName', 'text', 'sellerMessage', 'createdAt']) &&
+          incoming().keys().hasOnly(['streamId', 'senderId', 'senderName', 'text', 'sellerMessage', 'createdAt']) &&
+          isValidChatMessage(incoming()) &&
+          exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
+          (incoming().sellerMessage == false ||
+            get(/databases/$(database)/documents/live_streams/$(streamId)).data.sellerId == request.auth.uid);
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(streamId) && isValidId(messageId) &&
+          (existing().senderId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // --- Collection: /orders/{orderId} ---
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) &&
+        (existing().buyerId == request.auth.uid || existing().sellerId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn() &&
+        (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        isValidId(orderId) &&
+        incoming().buyerId == request.auth.uid &&
+        incoming().buyerId != incoming().sellerId &&
+        incoming().status == 'PENDING' &&
+        incoming().keys().hasAll(['buyerId', 'sellerId', 'streamId', 'productId', 'productName', 'selectedColor', 'selectedSize', 'quantity', 'unitPrice', 'deliveryFee', 'totalPrice', 'currency', 'paymentMethod', 'deliveryMode', 'buyerCity', 'buyerAddress', 'buyerPhone', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['buyerId', 'sellerId', 'streamId', 'productId', 'productName', 'selectedColor', 'selectedSize', 'quantity', 'unitPrice', 'deliveryFee', 'totalPrice', 'currency', 'paymentMethod', 'deliveryMode', 'buyerCity', 'buyerAddress', 'buyerPhone', 'status', 'createdAt', 'updatedAt']) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidOrder(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) && (
+          isAdmin() || (
+            !(existing().status in ['COMPLETED', 'CANCELLED']) &&
+            incoming().buyerId == existing().buyerId &&
+            incoming().sellerId == existing().sellerId &&
+            incoming().streamId == existing().streamId &&
+            incoming().productId == existing().productId &&
+            incoming().totalPrice == existing().totalPrice &&
+            incoming().unitPrice == existing().unitPrice &&
+            incoming().quantity == existing().quantity &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) && (
+              (existing().sellerId == request.auth.uid && incoming().status in ['CONFIRMED', 'SHIPPED', 'COMPLETED', 'CANCELLED']) ||
+              (existing().buyerId == request.auth.uid &&
+                ((existing().status == 'PENDING' && incoming().status == 'CANCELLED') ||
+                 (existing().status == 'SHIPPED' && incoming().status == 'COMPLETED')))
+            )
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // --- Collection: /reviews/{reviewId} ---
+    match /reviews/{reviewId} {
+      allow get: if isSignedIn() && isValidId(reviewId);
+      allow list: if isSignedIn() && resource.data.sellerId is string;
+
+      allow create: if isSignedIn() &&
+        isValidId(reviewId) &&
+        incoming().reviewerId == request.auth.uid &&
+        incoming().reviewerId != incoming().sellerId &&
+        incoming().keys().hasAll(['sellerId', 'reviewerId', 'reviewerName', 'rating', 'comment', 'createdAt']) &&
+        incoming().keys().hasOnly(['sellerId', 'reviewerId', 'reviewerName', 'rating', 'comment', 'createdAt']) &&
+        isValidSellerReview(incoming());
+
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(reviewId) &&
+        (existing().reviewerId == request.auth.uid || isAdmin());
+    }
+  }
+}

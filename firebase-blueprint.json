@@ -1,0 +1,200 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account settings, seller contact info, GPS coordinates, and city delivery preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "city": { "type": "string" },
+        "country": { "type": "string" },
+        "whatsappNumber": { "type": "string" },
+        "deliveryInCity": { "type": "boolean" },
+        "deliveryFeeMad": { "type": "number" },
+        "preferredCurrency": { "type": "string", "enum": ["MAD", "USD", "EUR"] },
+        "accountRole": { "type": "string", "enum": ["BUYER", "SELLER"] },
+        "sellerBadgeStatus": { "type": "string", "enum": ["UNVERIFIED", "PENDING", "VERIFIED", "REJECTED"] },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "city", "country", "deliveryInCity", "deliveryFeeMad", "preferredCurrency", "sellerBadgeStatus", "createdAt", "updatedAt"]
+    },
+    "SellerKyc": {
+      "title": "SellerKyc",
+      "description": "Strictly private seller identity verification record storing hashed ID, masked suffix, selfie flag, and map coordinates.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "documentType": { "type": "string", "enum": ["NATIONAL_ID", "PASSPORT", "DRIVER_LICENSE"] },
+        "maskedIdSuffix": { "type": "string" },
+        "idNumberHash": { "type": "string" },
+        "country": { "type": "string" },
+        "city": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["PENDING", "VERIFIED", "REJECTED"] },
+        "hasDocumentPhoto": { "type": "boolean" },
+        "hasSelfieCapture": { "type": "boolean" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullName", "documentType", "maskedIdSuffix", "idNumberHash", "country", "city", "verificationStatus", "hasDocumentPhoto", "hasSelfieCapture", "latitude", "longitude", "createdAt", "updatedAt"]
+    },
+    "Friend": {
+      "title": "Friend",
+      "description": "User's private friends list entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "friendId": { "type": "string" },
+        "friendName": { "type": "string" },
+        "friendCity": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "friendId", "friendName", "friendCity", "createdAt"]
+    },
+    "LiveStream": {
+      "title": "LiveStream",
+      "description": "Publicly discoverable e-commerce live broadcast session with optional coordinates for nearby prioritization.",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string" },
+        "sellerName": { "type": "string" },
+        "sellerCity": { "type": "string" },
+        "sellerCountry": { "type": "string" },
+        "sellerVerified": { "type": "boolean" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "coverKey": { "type": "string" },
+        "whatsappNumber": { "type": "string" },
+        "deliveryInCity": { "type": "boolean" },
+        "deliveryFeeMad": { "type": "number" },
+        "currency": { "type": "string", "enum": ["MAD", "USD", "EUR"] },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "status": { "type": "string", "enum": ["LIVE", "ENDED"] },
+        "viewerCount": { "type": "integer" },
+        "likeCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "sellerName", "sellerCity", "sellerCountry", "sellerVerified", "title", "category", "coverKey", "deliveryInCity", "deliveryFeeMad", "currency", "status", "viewerCount", "likeCount", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Product attached to a live stream with price, quantity, colors, and sizes.",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string" },
+        "streamId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "price": { "type": "number" },
+        "currency": { "type": "string", "enum": ["MAD", "USD", "EUR"] },
+        "stockQuantity": { "type": "integer" },
+        "colors": { "type": "array" },
+        "sizes": { "type": "array" },
+        "deliveryInCity": { "type": "boolean" },
+        "imageUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "streamId", "name", "category", "price", "currency", "stockQuantity", "colors", "sizes", "deliveryInCity", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time message inside a live stream room.",
+      "type": "object",
+      "properties": {
+        "streamId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "sellerMessage": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["streamId", "senderId", "senderName", "text", "sellerMessage", "createdAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "In-app order supporting COD, bank transfer, card request, or WhatsApp confirmation.",
+      "type": "object",
+      "properties": {
+        "buyerId": { "type": "string" },
+        "sellerId": { "type": "string" },
+        "streamId": { "type": "string" },
+        "productId": { "type": "string" },
+        "productName": { "type": "string" },
+        "selectedColor": { "type": "string" },
+        "selectedSize": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "unitPrice": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "totalPrice": { "type": "number" },
+        "currency": { "type": "string", "enum": ["MAD", "USD", "EUR"] },
+        "paymentMethod": { "type": "string", "enum": ["COD", "BANK_TRANSFER", "CARD_REQUEST", "WHATSAPP_DIRECT"] },
+        "deliveryMode": { "type": "string", "enum": ["SAME_CITY", "NATIONAL_SHIPPING", "PICKUP"] },
+        "buyerCity": { "type": "string" },
+        "buyerAddress": { "type": "string" },
+        "buyerPhone": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "CONFIRMED", "SHIPPED", "COMPLETED", "CANCELLED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["buyerId", "sellerId", "streamId", "productId", "productName", "selectedColor", "selectedSize", "quantity", "unitPrice", "deliveryFee", "totalPrice", "currency", "paymentMethod", "deliveryMode", "buyerCity", "buyerAddress", "buyerPhone", "status", "createdAt", "updatedAt"]
+    },
+    "SellerReview": {
+      "title": "SellerReview",
+      "description": "Buyer rating and review for a seller.",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string" },
+        "reviewerId": { "type": "string" },
+        "reviewerName": { "type": "string" },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "reviewerId", "reviewerName", "rating", "comment", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and seller delivery settings."
+    },
+    "/users/{userId}/private_kyc/{docId}": {
+      "schema": { "$ref": "#/entities/SellerKyc" },
+      "description": "Private hashed identity verification documents with selfie and map pin."
+    },
+    "/users/{userId}/friends/{friendId}": {
+      "schema": { "$ref": "#/entities/Friend" },
+      "description": "Private user friends list."
+    },
+    "/live_streams/{streamId}": {
+      "schema": { "$ref": "#/entities/LiveStream" },
+      "description": "Live shopping broadcast sessions."
+    },
+    "/live_streams/{streamId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Products pinned inside a live stream."
+    },
+    "/live_streams/{streamId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time comments inside a live stream."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders visible only to buyer and seller."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/SellerReview" },
+      "description": "Seller ratings and customer reviews."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "سوق لايف",
+  "description": "تطبيق تجارة إلكترونية عبر البث المباشر بأسلوب التمرير العمودي والأفقي مع التحقق من هوية البائعين والتوصيل داخل المدينة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
