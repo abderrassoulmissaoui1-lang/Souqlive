@@ -80,7 +80,7 @@ private fun AppContent() {
                         SouqLiveViewModel(
                             repository = SouqLiveRepository(db),
                             currentUserId = user?.uid.orEmpty(),
-                            currentUserName = user?.displayName?.takeIf { it.isNotBlank() } ?: "زائر سوق لايف",
+                            currentUserName = user?.displayName?.takeIf { it.isNotBlank() } ?: "زائر MissLive",
                             currentUserEmail = user?.email.orEmpty(),
                             isSignedIn = user != null,
                         )

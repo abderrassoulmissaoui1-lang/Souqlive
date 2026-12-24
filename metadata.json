@@ -1,6 +1,6 @@
 {
-  "name": "سوق لايف",
-  "description": "تطبيق تجارة إلكترونية عبر البث المباشر بأسلوب التمرير العمودي والأفقي مع التحقق من هوية البائعين والتوصيل داخل المدينة.",
+  "name": "MissLive - ميس لايف",
+  "description": "تطبيق MissLive (ميس لايف) للتجارة المباشرة عبر البث الحي في المغرب والعالم — بيع وشراء وتصفح المنتجات بسهولة وأمان.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

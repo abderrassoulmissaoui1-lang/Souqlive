@@ -222,6 +222,48 @@ class SouqLiveViewModel(
             initialValue = AppCatalog.starterShowcaseProducts.values.first(),
         )
 
+    /** Combined catalog of real products across live streams + starter showcase products. */
+    val allCatalogProducts: StateFlow<List<Pair<LiveStream, Product>>> = liveFeedState
+        .flatMapLatest { feedUiState ->
+            val allStreams = (feedUiState as? UiState.Success)?.data ?: AppCatalog.starterShowcaseStreams
+            val showcasePairs = allStreams
+                .filter { it.previewOnly }
+                .flatMap { st ->
+                    AppCatalog.starterShowcaseProducts[st.id].orEmpty().map { prod -> st to prod }
+                }
+            val realStreams = if (isSignedIn) allStreams.filter { !it.previewOnly }.take(8) else emptyList()
+            if (realStreams.isEmpty()) {
+                flowOf(showcasePairs)
+            } else {
+                val productFlows = realStreams.map { st ->
+                    repository.observeProducts(st.id)
+                        .catch { emit(emptyList()) }
+                        .let { flow ->
+                            combine(flowOf(st), flow) { streamObj, items ->
+                                items.map { p -> streamObj to p }
+                            }
+                        }
+                }
+                combine(productFlows) { arrays ->
+                    arrays.flatMap { it } + showcasePairs
+                }
+            }
+        }
+        .catch { error ->
+            error.unwrapFirestore() ?: throw error
+            val fallback = AppCatalog.starterShowcaseStreams.flatMap { st ->
+                AppCatalog.starterShowcaseProducts[st.id].orEmpty().map { st to it }
+            }
+            emit(fallback)
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            initialValue = AppCatalog.starterShowcaseStreams.flatMap { st ->
+                AppCatalog.starterShowcaseProducts[st.id].orEmpty().map { st to it }
+            },
+        )
+
     val activeMessages: StateFlow<List<ChatMessage>> = _selectedStream
         .flatMapLatest { stream ->
             if (stream.previewOnly || !isSignedIn) {
@@ -333,6 +375,23 @@ class SouqLiveViewModel(
                 _toastEvents.tryEmit(SecurityUtils.friendlyErrorMessage(it))
             }
         }
+    }
+
+    fun shareProductToFriends(
+        stream: LiveStream,
+        product: Product,
+        selectedFriends: List<Friend>,
+    ) {
+        if (selectedFriends.isEmpty()) return
+        if (!requireSignedInOrNotify("لمشاركة المنتجات مع أصدقائك")) return
+        val namesSummary = selectedFriends.take(3).joinToString("، ") { it.friendName } +
+            if (selectedFriends.size > 3) " +${selectedFriends.size - 3}" else ""
+        val sym = AppCatalog.currencySymbol(product.currency)
+        val chatLine = "مشاركة منتج «${product.name}» (${product.price.toInt()} $sym) مع: $namesSummary"
+        if (!stream.previewOnly) {
+            sendChat(stream, chatLine.take(230))
+        }
+        _toastEvents.tryEmit("تمت مشاركة «${product.name}» مع ${selectedFriends.size} من أصدقائك: $namesSummary")
     }
 
     fun saveBroadcastRecord(
@@ -574,7 +633,8 @@ class SouqLiveViewModel(
         colors: List<String>,
         sizes: List<String>,
         deliveryInCity: Boolean,
-        onDone: () -> Unit = {},
+        imageUrl: String = "",
+        onCreated: (String) -> Unit = {},
     ) {
         if (!requireSignedInOrNotify("لإضافة منتجات إلى بثك")) return
         viewModelScope.launch {
@@ -590,14 +650,43 @@ class SouqLiveViewModel(
                 colors = colors,
                 sizes = sizes,
                 deliveryInCity = deliveryInCity,
+                imageUrl = imageUrl,
             )
             _isBusy.value = false
-            res.onSuccess {
+            res.onSuccess { productId ->
                 _toastEvents.tryEmit("تمت إضافة المنتج إلى البث المباشر.")
-                onDone()
+                onCreated(productId)
             }.onFailure {
                 _toastEvents.tryEmit(SecurityUtils.friendlyErrorMessage(it))
             }
+        }
+    }
+
+    fun updateProductQuick(
+        streamId: String,
+        productId: String,
+        price: Double,
+        stockQuantity: Long,
+        imageUrl: String? = null,
+    ) {
+        if (!requireSignedInOrNotify("لتعديل المنتج")) return
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = repository.updateProductQuick(streamId, productId, price, stockQuantity, imageUrl)
+            _isBusy.value = false
+            res.onSuccess { _toastEvents.tryEmit("تم تحديث المنتج بنجاح.") }
+                .onFailure { _toastEvents.tryEmit(SecurityUtils.friendlyErrorMessage(it)) }
+        }
+    }
+
+    fun deleteProductFromStream(streamId: String, productId: String) {
+        if (!requireSignedInOrNotify("لحذف المنتج")) return
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = repository.deleteProduct(streamId, productId)
+            _isBusy.value = false
+            res.onSuccess { _toastEvents.tryEmit("تم حذف المنتج.") }
+                .onFailure { _toastEvents.tryEmit(SecurityUtils.friendlyErrorMessage(it)) }
         }
     }
 

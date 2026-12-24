@@ -83,15 +83,21 @@ import com.example.data.security.SecurityUtils
 import com.example.ui.components.InteractiveMoroccoMapPicker
 import com.example.ui.components.MoroccanFlagView
 import com.example.ui.components.RealSelfieCaptureDialog
-import com.example.ui.theme.CoralPrimary
+import com.example.ui.components.TikTokCard
+import com.example.ui.components.TikTokPrimaryButton
+import com.example.ui.components.TikTokSecondaryButton
+import com.example.ui.components.tikTokFilterChipColors
+import com.example.ui.components.tikTokTextFieldColors
 import com.example.ui.theme.EmeraldVerified
-import com.example.ui.theme.GlassAmbientBackdrop
-import com.example.ui.theme.GlassCard
-import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.ObsidianStroke
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TikTokBgLight
+import com.example.ui.theme.TikTokDivider
+import com.example.ui.theme.TikTokInk
+import com.example.ui.theme.TikTokInkMuted
+import com.example.ui.theme.TikTokInkSecondary
+import com.example.ui.theme.TikTokInputBg
+import com.example.ui.theme.TikTokPink
+import com.example.ui.theme.TikTokSurfaceWhite
+import com.example.ui.theme.WhatsAppGreen
 
 /**
  * Full-screen nested 4-step glassmorphic merchant verification wizard:
@@ -173,9 +179,10 @@ fun MerchantKycWizardDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            GlassAmbientBackdrop(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .background(TikTokBgLight)
                     .testTag("merchant_kyc_wizard_dialog"),
             ) {
                 Column(
@@ -183,7 +190,7 @@ fun MerchantKycWizardDialog(
                         .fillMaxSize()
                         .statusBarsPadding()
                         .navigationBarsPadding()
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     // Top header
@@ -201,7 +208,7 @@ fun MerchantKycWizardDialog(
                                     onClick = { step -= 1 },
                                     modifier = Modifier.testTag("wizard_back_step_button"),
                                 ) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "الخطوة السابقة", tint = TextPrimary)
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "الخطوة السابقة", tint = TikTokInk)
                                 }
                             } else {
                                 MoroccanFlagView(modifier = Modifier.size(width = 30.dp, height = 20.dp))
@@ -210,28 +217,28 @@ fun MerchantKycWizardDialog(
                                 Text(
                                     text = "توثيق حساب التاجر (${step + 1}/4)",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = TextPrimary,
+                                    color = TikTokInk,
                                     fontWeight = FontWeight.Bold,
                                 )
                                 Text(
                                     text = stepTitles[step],
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = GoldAccent,
+                                    color = TikTokInkMuted,
                                 )
                             }
                         }
                         IconButton(onClick = onDismiss, modifier = Modifier.testTag("wizard_close_button")) {
-                            Icon(Icons.Filled.Close, contentDescription = "إغلاق", tint = TextPrimary)
+                            Icon(Icons.Filled.Close, contentDescription = "إغلاق", tint = TikTokInk)
                         }
                     }
 
                     LinearProgressIndicator(
                         progress = { (step + 1) / 4f },
-                        color = EmeraldVerified,
-                        trackColor = Color.White.copy(alpha = 0.14f),
+                        color = TikTokPink,
+                        trackColor = TikTokDivider,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp)
+                            .height(5.dp)
                             .clip(RoundedCornerShape(999.dp)),
                     )
 
@@ -241,32 +248,32 @@ fun MerchantKycWizardDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         listOf(
-                            Icons.Filled.Badge to (step0Valid),
-                            Icons.Filled.CameraAlt to (step1Valid),
-                            Icons.Filled.Phone to (step2Valid),
-                            Icons.Filled.LocationOn to (step3Valid),
+                            Icons.Filled.Badge to step0Valid,
+                            Icons.Filled.CameraAlt to step1Valid,
+                            Icons.Filled.Phone to step2Valid,
+                            Icons.Filled.LocationOn to step3Valid,
                         ).forEachIndexed { idx, (icon, done) ->
                             val active = idx == step
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(42.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(
                                         when {
-                                            active -> CoralPrimary.copy(alpha = 0.34f)
-                                            done -> EmeraldVerified.copy(alpha = 0.2f)
-                                            else -> Color.White.copy(alpha = 0.06f)
+                                            active -> TikTokPink
+                                            done -> EmeraldVerified.copy(alpha = 0.14f)
+                                            else -> TikTokSurfaceWhite
                                         }
                                     )
                                     .border(
                                         1.dp,
                                         when {
-                                            active -> CoralPrimary
-                                            done -> EmeraldVerified.copy(alpha = 0.65f)
-                                            else -> Color.White.copy(alpha = 0.12f)
+                                            active -> TikTokPink
+                                            done -> EmeraldVerified
+                                            else -> TikTokDivider
                                         },
-                                        RoundedCornerShape(12.dp),
+                                        RoundedCornerShape(10.dp),
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -274,9 +281,9 @@ fun MerchantKycWizardDialog(
                                     imageVector = if (done) Icons.Filled.CheckCircle else icon,
                                     contentDescription = stepTitles[idx],
                                     tint = when {
+                                        active -> Color.White
                                         done -> EmeraldVerified
-                                        active -> TextPrimary
-                                        else -> TextSecondary
+                                        else -> TikTokInkMuted
                                     },
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -306,98 +313,97 @@ fun MerchantKycWizardDialog(
                             ) {
                                 when (currentStep) {
                                     0 -> {
-                                        GlassCard(accent = EmeraldVerified) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                ) {
-                                                    Icon(Icons.Filled.Shield, contentDescription = null, tint = EmeraldVerified)
-                                                    Text(
-                                                        text = "أدخل اسمك الكامل كما هو مكتوب حرفياً في البطاقة الوطنية. رقم البطاقة يُشفَّر بتجزئة SHA-256 ولا يظهر لأي شخص.",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = TextPrimary,
+                                        TikTokCard(contentPadding = 16.dp) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Icon(Icons.Filled.Shield, contentDescription = null, tint = EmeraldVerified)
+                                                Text(
+                                                    text = "أدخل اسمك الكامل كما هو مكتوب حرفياً في البطاقة الوطنية. رقم البطاقة يُشفَّر بتجزئة SHA-256 ولا يظهر لأي شخص.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = TikTokInkSecondary,
+                                                )
+                                            }
+                                            OutlinedTextField(
+                                                value = fullName,
+                                                onValueChange = { if (it.length <= 100) fullName = it },
+                                                label = { Text("الاسم الكامل المطابق للبطاقة (الاسم والنسب)") },
+                                                singleLine = true,
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = tikTokTextFieldColors(),
+                                                modifier = Modifier.fillMaxWidth().testTag("wizard_full_name_input"),
+                                            )
+                                            if (fullName.isNotBlank() && !nameHasTwoWords) {
+                                                Text(
+                                                    text = "يرجى إدخال الاسم والنسب معاً كما في البطاقة الوطنية.",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = TikTokPink,
+                                                )
+                                            }
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                DocTypeOption.entries.forEach { opt ->
+                                                    FilterChip(
+                                                        selected = docType == opt.code,
+                                                        onClick = { docType = opt.code },
+                                                        label = { Text(opt.labelAr) },
+                                                        colors = tikTokFilterChipColors(),
+                                                        border = null,
                                                     )
                                                 }
-                                                OutlinedTextField(
-                                                    value = fullName,
-                                                    onValueChange = { if (it.length <= 100) fullName = it },
-                                                    label = { Text("الاسم الكامل المطابق للبطاقة (الاسم والنسب)") },
-                                                    singleLine = true,
-                                                    modifier = Modifier.fillMaxWidth().testTag("wizard_full_name_input"),
-                                                )
-                                                if (fullName.isNotBlank() && !nameHasTwoWords) {
-                                                    Text(
-                                                        text = "يرجى إدخال الاسم والنسب معاً كما في البطاقة الوطنية.",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = CoralPrimary,
+                                            }
+                                            OutlinedTextField(
+                                                value = idNumber,
+                                                onValueChange = { if (it.length <= 30) idNumber = it },
+                                                label = { Text("رقم البطاقة الوطنية") },
+                                                singleLine = true,
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = tikTokTextFieldColors(),
+                                                modifier = Modifier.fillMaxWidth().testTag("wizard_id_number_input"),
+                                            )
+                                            TikTokSecondaryButton(
+                                                text = if (pickedPhotoUri != null) "تم إرفاق صورة البطاقة الوطنية ✓" else "إرفاق صورة البطاقة الوطنية",
+                                                icon = if (pickedPhotoUri != null) Icons.Filled.CheckCircle else Icons.Filled.AddPhotoAlternate,
+                                                containerColor = if (pickedPhotoUri != null) EmeraldVerified.copy(alpha = 0.12f) else TikTokInputBg,
+                                                contentColor = if (pickedPhotoUri != null) EmeraldVerified else TikTokInk,
+                                                borderColor = if (pickedPhotoUri != null) EmeraldVerified else TikTokDivider,
+                                                height = 50.dp,
+                                                onClick = {
+                                                    photoPickerLauncher.launch(
+                                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                                     )
-                                                }
-                                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    DocTypeOption.entries.forEach { opt ->
-                                                        FilterChip(
-                                                            selected = docType == opt.code,
-                                                            onClick = { docType = opt.code },
-                                                            label = { Text(opt.labelAr) },
-                                                        )
-                                                    }
-                                                }
-                                                OutlinedTextField(
-                                                    value = idNumber,
-                                                    onValueChange = { if (it.length <= 30) idNumber = it },
-                                                    label = { Text("رقم البطاقة الوطنية") },
-                                                    singleLine = true,
-                                                    modifier = Modifier.fillMaxWidth().testTag("wizard_id_number_input"),
-                                                )
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        photoPickerLauncher.launch(
-                                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                                        )
-                                                    },
-                                                    border = BorderStroke(
-                                                        1.dp,
-                                                        if (pickedPhotoUri != null) EmeraldVerified else ObsidianStroke,
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                testTag = "wizard_id_photo_button",
+                                            )
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { nameMatchesIdChecked = !nameMatchesIdChecked }
+                                                    .padding(vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Checkbox(
+                                                    checked = nameMatchesIdChecked,
+                                                    onCheckedChange = { nameMatchesIdChecked = it },
+                                                    colors = CheckboxDefaults.colors(
+                                                        checkedColor = TikTokPink,
+                                                        uncheckedColor = TikTokInkMuted,
+                                                        checkmarkColor = Color.White,
                                                     ),
-                                                    shape = RoundedCornerShape(14.dp),
-                                                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("wizard_id_photo_button"),
-                                                ) {
-                                                    Icon(
-                                                        imageVector = if (pickedPhotoUri != null) Icons.Filled.CheckCircle else Icons.Filled.AddPhotoAlternate,
-                                                        contentDescription = null,
-                                                        tint = if (pickedPhotoUri != null) EmeraldVerified else TextPrimary,
-                                                    )
-                                                    Spacer(Modifier.width(8.dp))
-                                                    Text(
-                                                        if (pickedPhotoUri != null) "تم إرفاق صورة البطاقة الوطنية ✓" else "إرفاق صورة البطاقة الوطنية",
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                    )
-                                                }
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .clickable { nameMatchesIdChecked = !nameMatchesIdChecked }
-                                                        .padding(vertical = 4.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                ) {
-                                                    Checkbox(
-                                                        checked = nameMatchesIdChecked,
-                                                        onCheckedChange = { nameMatchesIdChecked = it },
-                                                        colors = CheckboxDefaults.colors(checkedColor = EmeraldVerified),
-                                                        modifier = Modifier.testTag("wizard_name_match_checkbox"),
-                                                    )
-                                                    Text(
-                                                        text = "أُقرّ أن الاسم الكامل المدخل مطابق تماماً للاسم المكتوب على البطاقة الوطنية.",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = TextPrimary,
-                                                    )
-                                                }
+                                                    modifier = Modifier.testTag("wizard_name_match_checkbox"),
+                                                )
+                                                Text(
+                                                    text = "أُقرّ أن الاسم الكامل المدخل مطابق تماماً للاسم المكتوب على البطاقة الوطنية.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = TikTokInk,
+                                                )
                                             }
                                         }
                                     }
 
                                     1 -> {
-                                        GlassCard(accent = CoralPrimary) {
+                                        TikTokCard(contentPadding = 20.dp) {
                                             Column(
                                                 horizontalAlignment = Alignment.CenterHorizontally,
                                                 verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -408,12 +414,12 @@ fun MerchantKycWizardDialog(
                                                         .size(92.dp)
                                                         .clip(CircleShape)
                                                         .background(
-                                                            if (hasSelfieCaptured) EmeraldVerified.copy(alpha = 0.22f)
-                                                            else CoralPrimary.copy(alpha = 0.2f)
+                                                            if (hasSelfieCaptured) EmeraldVerified.copy(alpha = 0.14f)
+                                                            else TikTokPink.copy(alpha = 0.10f)
                                                         )
                                                         .border(
                                                             2.dp,
-                                                            if (hasSelfieCaptured) EmeraldVerified else CoralPrimary,
+                                                            if (hasSelfieCaptured) EmeraldVerified else TikTokPink,
                                                             CircleShape,
                                                         ),
                                                     contentAlignment = Alignment.Center,
@@ -421,158 +427,165 @@ fun MerchantKycWizardDialog(
                                                     Icon(
                                                         imageVector = if (hasSelfieCaptured) Icons.Filled.CheckCircle else Icons.Filled.CameraAlt,
                                                         contentDescription = null,
-                                                        tint = if (hasSelfieCaptured) EmeraldVerified else CoralPrimary,
+                                                        tint = if (hasSelfieCaptured) EmeraldVerified else TikTokPink,
                                                         modifier = Modifier.size(44.dp),
                                                     )
                                                 }
                                                 Text(
                                                     text = if (hasSelfieCaptured) "تم التقاط السيلفي الحقيقي بنجاح!" else "التقط صورة سيلفي حقيقية الآن",
                                                     style = MaterialTheme.typography.titleLarge,
-                                                    color = TextPrimary,
+                                                    color = TikTokInk,
+                                                    fontWeight = FontWeight.Bold,
                                                     textAlign = TextAlign.Center,
                                                 )
                                                 Text(
                                                     text = "تُستخدم الكاميرا الأمامية للتحقق من مطابقة هويتك مع بطاقتك الوطنية قبل السماح لك بالبث المباشر والبيع.",
                                                     style = MaterialTheme.typography.bodyMedium,
-                                                    color = TextSecondary,
+                                                    color = TikTokInkSecondary,
                                                     textAlign = TextAlign.Center,
                                                 )
-                                                Button(
+                                                TikTokPrimaryButton(
+                                                    text = if (hasSelfieCaptured) "إعادة التقاط السيلفي" else "فتح الكاميرا لالتقاط السيلفي",
+                                                    icon = Icons.Filled.CameraAlt,
+                                                    containerColor = if (hasSelfieCaptured) EmeraldVerified else TikTokPink,
+                                                    height = 50.dp,
                                                     onClick = { showSelfieDialog = true },
-                                                    colors = ButtonDefaults.buttonColors(
-                                                        containerColor = if (hasSelfieCaptured) EmeraldVerified else CoralPrimary,
-                                                        contentColor = if (hasSelfieCaptured) ObsidianBg else TextPrimary,
-                                                    ),
-                                                    shape = RoundedCornerShape(14.dp),
-                                                    modifier = Modifier.fillMaxWidth().height(52.dp).testTag("wizard_open_selfie_button"),
-                                                ) {
-                                                    Icon(Icons.Filled.CameraAlt, contentDescription = null)
-                                                    Spacer(Modifier.width(8.dp))
-                                                    Text(
-                                                        if (hasSelfieCaptured) "إعادة التقاط السيلفي" else "فتح الكاميرا لالتقاط السيلفي",
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                    )
-                                                }
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    testTag = "wizard_open_selfie_button",
+                                                )
                                             }
                                         }
                                     }
 
                                     2 -> {
-                                        GlassCard(accent = GoldAccent) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                ) {
-                                                    Icon(Icons.Filled.Phone, contentDescription = null, tint = GoldAccent)
-                                                    Text("تأكيد رقم هاتف التاجر", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                                                }
+                                        TikTokCard(contentPadding = 16.dp) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Icon(Icons.Filled.Phone, contentDescription = null, tint = TikTokPink)
                                                 Text(
-                                                    text = "أدخل رقم هاتفك الدولي أو المغربي (+212) لتمكين الزبناء من التواصل معك وتأكيد الطلبات داخل وخارج مدينتك.",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = TextSecondary,
+                                                    "تأكيد رقم هاتف التاجر",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = TikTokInk,
+                                                    fontWeight = FontWeight.Bold,
                                                 )
-                                                OutlinedTextField(
-                                                    value = phoneNumber,
-                                                    onValueChange = {
-                                                        if (it.length <= 24) {
-                                                            phoneNumber = it
-                                                            phoneConfirmed = false
-                                                        }
-                                                    },
-                                                    label = { Text("رقم الهاتف / واتساب (+2126...)") },
-                                                    singleLine = true,
-                                                    modifier = Modifier.fillMaxWidth().testTag("wizard_phone_input"),
-                                                )
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        if (SecurityUtils.isValidPhone(cleanPhone) && cleanPhone.length >= 9) {
-                                                            sentVerifyPrompt = true
-                                                            SecurityUtils.openWhatsApp(
-                                                                context = context,
-                                                                phone = cleanPhone,
-                                                                message = "تأكيد رقم التاجر في تطبيق سوق لايف المغرب: $fullName",
-                                                            )
-                                                        }
-                                                    },
-                                                    enabled = SecurityUtils.isValidPhone(cleanPhone) && cleanPhone.length >= 9,
-                                                    border = BorderStroke(1.dp, EmeraldVerified),
-                                                    shape = RoundedCornerShape(14.dp),
-                                                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("wizard_verify_whatsapp_button"),
-                                                ) {
-                                                    Text("التحقق من الرقم عبر واتساب", color = EmeraldVerified, style = MaterialTheme.typography.labelLarge)
-                                                }
-                                                if (sentVerifyPrompt) {
-                                                    Surface(
-                                                        color = EmeraldVerified.copy(alpha = 0.14f),
-                                                        shape = RoundedCornerShape(12.dp),
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                    ) {
-                                                        Text(
-                                                            text = "تحقق من رقمك ثم أكّد أسفله أن هذا الرقم ملكك ونشط لاستقبال طلبات الزبناء.",
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = EmeraldVerified,
-                                                            modifier = Modifier.padding(10.dp),
+                                            }
+                                            Text(
+                                                text = "أدخل رقم هاتفك الدولي أو المغربي (+212) لتمكين الزبناء من التواصل معك وتأكيد الطلبات داخل وخارج مدينتك.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = TikTokInkSecondary,
+                                            )
+                                            OutlinedTextField(
+                                                value = phoneNumber,
+                                                onValueChange = {
+                                                    if (it.length <= 24) {
+                                                        phoneNumber = it
+                                                        phoneConfirmed = false
+                                                    }
+                                                },
+                                                label = { Text("رقم الهاتف / واتساب (+2126...)") },
+                                                singleLine = true,
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = tikTokTextFieldColors(),
+                                                modifier = Modifier.fillMaxWidth().testTag("wizard_phone_input"),
+                                            )
+                                            TikTokSecondaryButton(
+                                                text = "التحقق من الرقم عبر واتساب",
+                                                enabled = SecurityUtils.isValidPhone(cleanPhone) && cleanPhone.length >= 9,
+                                                containerColor = WhatsAppGreen.copy(alpha = 0.12f),
+                                                contentColor = WhatsAppGreen,
+                                                borderColor = WhatsAppGreen.copy(alpha = 0.45f),
+                                                height = 48.dp,
+                                                onClick = {
+                                                    if (SecurityUtils.isValidPhone(cleanPhone) && cleanPhone.length >= 9) {
+                                                        sentVerifyPrompt = true
+                                                        SecurityUtils.openWhatsApp(
+                                                            context = context,
+                                                            phone = cleanPhone,
+                                                            message = "تأكيد رقم التاجر في تطبيق MissLive التجارة مباشرة: $fullName",
                                                         )
                                                     }
-                                                }
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .clickable { phoneConfirmed = !phoneConfirmed }
-                                                        .padding(vertical = 4.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                testTag = "wizard_verify_whatsapp_button",
+                                            )
+                                            if (sentVerifyPrompt) {
+                                                Surface(
+                                                    color = EmeraldVerified.copy(alpha = 0.12f),
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    modifier = Modifier.fillMaxWidth(),
                                                 ) {
-                                                    Checkbox(
-                                                        checked = phoneConfirmed,
-                                                        onCheckedChange = { phoneConfirmed = it },
-                                                        colors = CheckboxDefaults.colors(checkedColor = EmeraldVerified),
-                                                        modifier = Modifier.testTag("wizard_phone_confirm_checkbox"),
-                                                    )
                                                     Text(
-                                                        text = "أؤكد أن رقم الهاتف أعلاه صحيح ويعود لي شخصياً للتواصل مع المشترين.",
+                                                        text = "تحقق من رقمك ثم أكّد أسفله أن هذا الرقم ملكك ونشط لاستقبال طلبات الزبناء.",
                                                         style = MaterialTheme.typography.bodySmall,
-                                                        color = TextPrimary,
+                                                        color = EmeraldVerified,
+                                                        modifier = Modifier.padding(10.dp),
                                                     )
                                                 }
+                                            }
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { phoneConfirmed = !phoneConfirmed }
+                                                    .padding(vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Checkbox(
+                                                    checked = phoneConfirmed,
+                                                    onCheckedChange = { phoneConfirmed = it },
+                                                    colors = CheckboxDefaults.colors(
+                                                        checkedColor = TikTokPink,
+                                                        uncheckedColor = TikTokInkMuted,
+                                                        checkmarkColor = Color.White,
+                                                    ),
+                                                    modifier = Modifier.testTag("wizard_phone_confirm_checkbox"),
+                                                )
+                                                Text(
+                                                    text = "أؤكد أن رقم الهاتف أعلاه صحيح ويعود لي شخصياً للتواصل مع المشترين.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = TikTokInk,
+                                                )
                                             }
                                         }
                                     }
 
                                     3 -> {
-                                        GlassCard(accent = EmeraldVerified) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                                Text(
-                                                    text = "حدّد موقع متجرك أو مكان البث على خريطة المغرب ليظهر بثك أولاً للمشاهدين القريبين منك.",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = TextSecondary,
+                                        TikTokCard(contentPadding = 16.dp) {
+                                            Text(
+                                                text = "حدّد موقع متجرك أو مكان البث على خريطة المغرب ليظهر بثك أولاً للمشاهدين القريبين منك.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = TikTokInkSecondary,
+                                            )
+                                            InteractiveMoroccoMapPicker(
+                                                selectedLat = pickedLat,
+                                                selectedLng = pickedLng,
+                                                selectedCity = city,
+                                                onLocationPicked = { lat, lng, pickedCity ->
+                                                    pickedLat = lat
+                                                    pickedLng = lng
+                                                    city = pickedCity
+                                                },
+                                            )
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                OutlinedTextField(
+                                                    value = country,
+                                                    onValueChange = { if (it.length <= 60) country = it },
+                                                    label = { Text("الدولة") },
+                                                    singleLine = true,
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    colors = tikTokTextFieldColors(),
+                                                    modifier = Modifier.weight(1f),
                                                 )
-                                                InteractiveMoroccoMapPicker(
-                                                    selectedLat = pickedLat,
-                                                    selectedLng = pickedLng,
-                                                    selectedCity = city,
-                                                    onLocationPicked = { lat, lng, pickedCity ->
-                                                        pickedLat = lat
-                                                        pickedLng = lng
-                                                        city = pickedCity
-                                                    },
+                                                OutlinedTextField(
+                                                    value = city,
+                                                    onValueChange = { if (it.length <= 60) city = it },
+                                                    label = { Text("المدينة / المنطقة") },
+                                                    singleLine = true,
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    colors = tikTokTextFieldColors(),
+                                                    modifier = Modifier.weight(1f),
                                                 )
-                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    OutlinedTextField(
-                                                        value = country,
-                                                        onValueChange = { if (it.length <= 60) country = it },
-                                                        label = { Text("الدولة") },
-                                                        singleLine = true,
-                                                        modifier = Modifier.weight(1f),
-                                                    )
-                                                    OutlinedTextField(
-                                                        value = city,
-                                                        onValueChange = { if (it.length <= 60) city = it },
-                                                        label = { Text("المدينة / المنطقة") },
-                                                        singleLine = true,
-                                                        modifier = Modifier.weight(1f),
-                                                    )
-                                                }
                                             }
                                         }
                                     }
@@ -581,7 +594,7 @@ fun MerchantKycWizardDialog(
                         }
                     }
 
-                    // Bottom Wizard Navigation CTA
+                    // Bottom Wizard Navigation CTA (Exact TikTok #FE2C55 full-width button)
                     val canProceed = when (step) {
                         0 -> step0Valid
                         1 -> step1Valid
@@ -589,7 +602,17 @@ fun MerchantKycWizardDialog(
                         else -> step3Valid && !isBusy
                     }
 
-                    Button(
+                    TikTokPrimaryButton(
+                        text = when (step) {
+                            0 -> "متابعة إلى السيلفي الحقيقي"
+                            1 -> "متابعة إلى تأكيد الهاتف"
+                            2 -> "متابعة إلى تأكيد الموقع"
+                            else -> "إرسال التوثيق الكامل وفتح حساب التاجر"
+                        },
+                        icon = if (step == 3) Icons.Filled.VerifiedUser else Icons.Filled.CheckCircle,
+                        enabled = canProceed,
+                        isBusy = step == 3 && isBusy,
+                        height = 52.dp,
                         onClick = {
                             if (step < 3) {
                                 step += 1
@@ -609,32 +632,9 @@ fun MerchantKycWizardDialog(
                                 )
                             }
                         },
-                        enabled = canProceed,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (step == 3) EmeraldVerified else CoralPrimary,
-                            contentColor = if (step == 3) ObsidianBg else TextPrimary,
-                        ),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .testTag("wizard_next_or_submit_button"),
-                    ) {
-                        Icon(
-                            imageVector = if (step == 3) Icons.Filled.VerifiedUser else Icons.Filled.CheckCircle,
-                            contentDescription = null,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = when (step) {
-                                0 -> "متابعة إلى السيلفي الحقيقي"
-                                1 -> "متابعة إلى تأكيد الهاتف"
-                                2 -> "متابعة إلى تأكيد الموقع"
-                                else -> "إرسال التوثيق الكامل وفتح حساب التاجر"
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "wizard_next_or_submit_button",
+                    )
                 }
             }
         }

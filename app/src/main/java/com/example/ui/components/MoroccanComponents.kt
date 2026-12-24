@@ -203,20 +203,21 @@ fun ZellijSplashOverlay(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.ic_souqlive_ma_fg),
-                        contentDescription = "شعار سوق لايف المغربي",
+                        painter = painterResource(id = R.drawable.ic_misslive_fg),
+                        contentDescription = "شعار MissLive - ميس لايف",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(124.dp)
+                            .size(132.dp)
                             .clip(RoundedCornerShape(30.dp))
                             .border(2.dp, GoldAccent, RoundedCornerShape(30.dp)),
                     )
                     MoroccanFlagView(modifier = Modifier.size(width = 86.dp, height = 56.dp))
                     Text(
-                        text = "سوق لايف المغرب",
-                        style = MaterialTheme.typography.displaySmall,
+                        text = "MissLive - ميس لايف",
+                        style = MaterialTheme.typography.headlineLarge,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
                     )
                     Text(
                         text = "بث مباشر • بيع وشراء آمن • أولوية حسب موقعك",

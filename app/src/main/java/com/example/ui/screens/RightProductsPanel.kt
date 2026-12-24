@@ -27,9 +27,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ShoppingCartCheckout
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,35 +63,35 @@ import com.example.data.model.AppCatalog
 import com.example.data.model.LiveStream
 import com.example.data.model.Product
 import com.example.data.security.SecurityUtils
+import com.example.ui.components.ClickableLiveNowBadge
+import com.example.ui.components.ProductImageView
 import com.example.ui.components.SameCityDeliveryChip
+import com.example.ui.components.TikTokPrimaryButton
+import com.example.ui.components.TikTokSubPageHeader
 import com.example.ui.components.VerifiedSellerBadge
 import com.example.ui.components.swatchColorFor
-import com.example.ui.theme.CoralPrimary
+import com.example.ui.i18n.LocalAppLanguage
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.EmeraldVerified
-import com.example.ui.theme.GlassAmbientBackdrop
-import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.ObsidianCard
-import com.example.ui.theme.ObsidianCardHigh
-import com.example.ui.theme.ObsidianStroke
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.i18n.LocalAppLanguage
-import com.example.ui.i18n.LocalAppStrings
-import com.example.ui.i18n.LocalAppLanguage
-import com.example.ui.i18n.LocalAppStrings
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TikTokBgLight
+import com.example.ui.theme.TikTokDivider
+import com.example.ui.theme.TikTokInk
+import com.example.ui.theme.TikTokInkMuted
+import com.example.ui.theme.TikTokInkSecondary
+import com.example.ui.theme.TikTokInputBg
+import com.example.ui.theme.TikTokPink
+import com.example.ui.theme.TikTokSurfaceWhite
 import com.example.ui.theme.WhatsAppGreen
-import com.example.ui.theme.glassBorderBrush
-import com.example.ui.theme.glassPanel
 
 @Composable
 fun RightProductsPanel(
     stream: LiveStream,
     products: List<Product>,
+    favoriteIds: Set<String> = emptySet(),
+    onToggleFavorite: (String) -> Unit = {},
     onBackToLive: () -> Unit,
     onOrderProduct: (Product, String, String) -> Unit,
+    onShareProduct: (Product) -> Unit = {},
     onNotify: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -98,170 +101,180 @@ fun RightProductsPanel(
     val feeLabel = if (stream.deliveryFeeMad <= 0.0) "مجاني" else "${stream.deliveryFeeMad.toInt()} $currency"
 
     CompositionLocalProvider(LocalLayoutDirection provides appLanguage.layoutDirection) {
-        GlassAmbientBackdrop {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(TikTokBgLight),
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding(),
             ) {
-                // Top Glass Header
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .glassPanel(shape = RoundedCornerShape(22.dp), accent = CoralPrimary, topAlpha = 0.62f, bottomAlpha = 0.44f),
+                // Clean TikTok Light Header
+                Surface(
+                    color = TikTokSurfaceWhite,
+                    shape = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            IconButton(
-                                onClick = onBackToLive,
-                                modifier = Modifier.testTag("products_back_to_live_button"),
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.weight(1f),
                             ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "العودة إلى البث المباشر",
-                                    tint = TextPrimary,
+                                IconButton(
+                                    onClick = onBackToLive,
+                                    modifier = Modifier.testTag("products_back_to_live_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "العودة إلى البث المباشر",
+                                        tint = TikTokInk,
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = s.productsLabel,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = TikTokInk,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = stream.sellerName,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TikTokInkMuted,
+                                        )
+                                        if (stream.sellerVerified) {
+                                            VerifiedSellerBadge()
+                                        }
+                                    }
+                                }
+                            }
+                            Surface(
+                                color = TikTokPink.copy(alpha = 0.12f),
+                                shape = RoundedCornerShape(999.dp),
+                            ) {
+                                Text(
+                                    text = "${products.size} منتج",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TikTokPink,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                 )
                             }
-                            Column {
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (stream.deliveryInCity) {
+                                SameCityDeliveryChip(city = stream.sellerCity, feeLabel = feeLabel)
+                            } else {
                                 Text(
-                                    text = s.productsLabel,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = TextPrimary,
+                                    text = "شحن وطني ودولي متاح",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TikTokInkMuted,
                                 )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        text = stream.sellerName,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary,
-                                    )
-                                    if (stream.sellerVerified) {
-                                        VerifiedSellerBadge()
+                            }
+
+                            if (stream.whatsappNumber.isNotBlank()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    IconButton(
+                                        onClick = {
+                                            val opened = SecurityUtils.openWhatsApp(
+                                                context = context,
+                                                phone = stream.whatsappNumber,
+                                                message = "مرحباً، أستفسر عن منتجات بث: ${stream.title}",
+                                            )
+                                            if (!opened) onNotify("تعذر فتح واتساب.")
+                                        },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                            .background(WhatsAppGreen.copy(alpha = 0.14f))
+                                            .testTag("products_whatsapp_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Chat,
+                                            contentDescription = "تواصل واتساب",
+                                            tint = WhatsAppGreen,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            val opened = SecurityUtils.dialPhone(context, stream.whatsappNumber)
+                                            if (!opened) onNotify("تعذر إجراء الاتصال.")
+                                        },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                            .background(TikTokInputBg)
+                                            .testTag("products_call_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Call,
+                                            contentDescription = "اتصال مباشر",
+                                            tint = TikTokInk,
+                                            modifier = Modifier.size(20.dp),
+                                        )
                                     }
                                 }
                             }
                         }
-                        Surface(
-                            color = CoralPrimary.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(999.dp),
+                    }
+                }
+
+                if (products.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
+                            Icon(
+                                imageVector = Icons.Filled.Inventory2,
+                                contentDescription = null,
+                                tint = TikTokInkMuted,
+                                modifier = Modifier.size(56.dp),
+                            )
                             Text(
-                                text = "${products.size} منتج",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = CoralPrimary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                text = "لا توجد منتجات مضافة لهذا البث بعد",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TikTokInk,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "إذا كنت صاحب البث، افتح الإعدادات ثم أدوات التاجر لإضافة المنتجات بالألوان والمقاسات والكمية.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TikTokInkMuted,
                             )
                         }
                     }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (stream.deliveryInCity) {
-                            SameCityDeliveryChip(city = stream.sellerCity, feeLabel = feeLabel)
-                        } else {
-                            Text(
-                                text = "شحن وطني ودولي متاح",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary,
-                            )
-                        }
-
-                        if (stream.whatsappNumber.isNotBlank()) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                IconButton(
-                                    onClick = {
-                                        val opened = SecurityUtils.openWhatsApp(
-                                            context = context,
-                                            phone = stream.whatsappNumber,
-                                            message = "مرحباً، أستفسر عن منتجات بث: ${stream.title}",
-                                        )
-                                        if (!opened) onNotify("تعذر فتح واتساب.")
-                                    },
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(WhatsAppGreen.copy(alpha = 0.18f))
-                                        .testTag("products_whatsapp_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Chat,
-                                        contentDescription = "تواصل واتساب",
-                                        tint = WhatsAppGreen,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        val opened = SecurityUtils.dialPhone(context, stream.whatsappNumber)
-                                        if (!opened) onNotify("تعذر إجراء الاتصال.")
-                                    },
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(ObsidianCardHigh)
-                                        .testTag("products_call_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Call,
-                                        contentDescription = "اتصال مباشر",
-                                        tint = TextPrimary,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (products.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Inventory2,
-                            contentDescription = null,
-                            tint = TextMuted,
-                            modifier = Modifier.size(56.dp),
-                        )
-                        Text(
-                            text = "لا توجد منتجات مضافة لهذا البث بعد",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
-                        )
-                        Text(
-                            text = "إذا كنت صاحب البث، افتح الإعدادات على الجانب الأيسر ثم لوحة البائع لإضافة المنتجات بالألوان والمقاسات والكمية.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary,
-                        )
-                    }
-                }
             } else {
                 LazyColumn(
                     modifier = Modifier
@@ -274,6 +287,10 @@ fun RightProductsPanel(
                         StreamProductCard(
                             product = product,
                             stream = stream,
+                            isFavorite = product.id in favoriteIds,
+                            onToggleFavorite = { onToggleFavorite(product.id) },
+                            onEnterLive = onBackToLive,
+                            onShareProduct = { onShareProduct(product) },
                             onOrderClick = { color, size -> onOrderProduct(product, color, size) },
                             onWhatsAppOrder = { color, size ->
                                 if (stream.whatsappNumber.isBlank()) {
@@ -301,6 +318,10 @@ fun RightProductsPanel(
 private fun StreamProductCard(
     product: Product,
     stream: LiveStream,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    onEnterLive: () -> Unit,
+    onShareProduct: () -> Unit,
     onOrderClick: (selectedColor: String, selectedSize: String) -> Unit,
     onWhatsAppOrder: (selectedColor: String, selectedSize: String) -> Unit,
 ) {
@@ -310,16 +331,85 @@ private fun StreamProductCard(
     var selectedSize by remember(product.id) { mutableStateOf(sizes.first()) }
     val symbol = AppCatalog.currencySymbol(product.currency)
 
-    Box(
+    Surface(
+        color = TikTokSurfaceWhite,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(0.8.dp, TikTokDivider),
         modifier = Modifier
             .fillMaxWidth()
-            .glassPanel(shape = RoundedCornerShape(22.dp), topAlpha = 0.60f, bottomAlpha = 0.42f)
             .testTag("product_card_${product.id}"),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(180.dp)
+                    .clip(RoundedCornerShape(12.dp)),
+            ) {
+                ProductImageView(
+                    product = product,
+                    fallbackCoverKey = stream.coverKey,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (stream.status == "LIVE") {
+                    ClickableLiveNowBadge(
+                        label = "مباشر الآن",
+                        onClick = onEnterLive,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                            .testTag("right_panel_live_badge_${product.id}"),
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    IconButton(
+                        onClick = onShareProduct,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("share_product_${product.id}"),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.90f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Filled.Share, contentDescription = "مشاركة المنتج", tint = TikTokInk, modifier = Modifier.size(17.dp))
+                        }
+                    }
+                    IconButton(
+                        onClick = onToggleFavorite,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("fav_product_${product.id}"),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.90f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                contentDescription = if (isFavorite) "إزالة من المفضلة" else "إضافة للمفضلة",
+                                tint = if (isFavorite) TikTokPink else TikTokInk,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -329,18 +419,19 @@ private fun StreamProductCard(
                     Text(
                         text = product.category,
                         style = MaterialTheme.typography.labelSmall,
-                        color = GoldAccent,
+                        color = TikTokInkMuted,
                     )
                     Text(
                         text = product.name,
                         style = MaterialTheme.typography.titleLarge,
-                        color = TextPrimary,
+                        color = TikTokInk,
+                        fontWeight = FontWeight.Bold,
                     )
                     if (product.description.isNotBlank()) {
                         Text(
                             text = product.description,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
+                            color = TikTokInkSecondary,
                         )
                     }
                 }
@@ -349,17 +440,18 @@ private fun StreamProductCard(
                     Text(
                         text = "${product.price.toInt()} $symbol",
                         style = MaterialTheme.typography.headlineSmall,
-                        color = CoralPrimary,
-                        fontWeight = FontWeight.Bold,
+                        color = TikTokPink,
+                        fontWeight = FontWeight.ExtraBold,
                     )
                     Surface(
-                        color = if (product.stockQuantity > 0) EmeraldVerified.copy(alpha = 0.16f) else Color(0xFF3A1520),
+                        color = if (product.stockQuantity > 0) EmeraldVerified.copy(alpha = 0.14f) else TikTokPink.copy(alpha = 0.12f),
                         shape = RoundedCornerShape(999.dp),
                     ) {
                         Text(
                             text = if (product.stockQuantity > 0) "متوفر: ${product.stockQuantity}" else "نفدت الكمية",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (product.stockQuantity > 0) EmeraldVerified else CoralPrimary,
+                            color = if (product.stockQuantity > 0) EmeraldVerified else TikTokPink,
+                            fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         )
                     }
@@ -371,7 +463,7 @@ private fun StreamProductCard(
                 Text(
                     text = "اللون: $selectedColor",
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary,
+                    color = TikTokInkMuted,
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -383,10 +475,10 @@ private fun StreamProductCard(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(if (active) ObsidianCardHigh else ObsidianSurface)
+                                .background(if (active) TikTokPink.copy(alpha = 0.12f) else TikTokInputBg)
                                 .border(
-                                    width = if (active) 1.5.dp else 1.dp,
-                                    color = if (active) CoralPrimary else ObsidianStroke,
+                                    width = if (active) 1.5.dp else 0.8.dp,
+                                    color = if (active) TikTokPink else TikTokDivider,
                                     shape = RoundedCornerShape(999.dp),
                                 )
                                 .clickable { selectedColor = colorName }
@@ -399,12 +491,13 @@ private fun StreamProductCard(
                                     .size(14.dp)
                                     .clip(CircleShape)
                                     .background(swatchColorFor(colorName))
-                                    .border(0.8.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                                    .border(0.8.dp, Color.Black.copy(alpha = 0.2f), CircleShape),
                             )
                             Text(
                                 text = colorName,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = TextPrimary,
+                                color = if (active) TikTokPink else TikTokInk,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             )
                         }
                     }
@@ -416,7 +509,7 @@ private fun StreamProductCard(
                 Text(
                     text = "المقاس: $selectedSize",
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary,
+                    color = TikTokInkMuted,
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -428,10 +521,10 @@ private fun StreamProductCard(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (active) CoralPrimary else ObsidianSurface)
+                                .background(if (active) TikTokPink else TikTokInputBg)
                                 .border(
-                                    width = 1.dp,
-                                    color = if (active) CoralPrimary else ObsidianStroke,
+                                    width = if (active) 1.dp else 0.8.dp,
+                                    color = if (active) TikTokPink else TikTokDivider,
                                     shape = RoundedCornerShape(10.dp),
                                 )
                                 .clickable { selectedSize = sizeLabel }
@@ -441,7 +534,8 @@ private fun StreamProductCard(
                             Text(
                                 text = sizeLabel,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = TextPrimary,
+                                color = if (active) Color.White else TikTokInk,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             )
                         }
                     }
@@ -463,6 +557,7 @@ private fun StreamProductCard(
                         text = "التوصيل داخل ${stream.sellerCity} متاح",
                         style = MaterialTheme.typography.bodySmall,
                         color = EmeraldVerified,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
             }
@@ -471,39 +566,30 @@ private fun StreamProductCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Button(
-                    onClick = { onOrderClick(selectedColor, selectedSize) },
+                TikTokPrimaryButton(
+                    text = "اطلب الآن",
+                    icon = Icons.Filled.ShoppingCartCheckout,
                     enabled = product.stockQuantity > 0,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = CoralPrimary,
-                        contentColor = TextPrimary,
-                    ),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("order_product_button_${product.id}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.ShoppingCartCheckout,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("اطلب الآن", style = MaterialTheme.typography.labelLarge)
-                }
+                    height = 48.dp,
+                    onClick = { onOrderClick(selectedColor, selectedSize) },
+                    modifier = Modifier.weight(1f),
+                    testTag = "order_product_button_${product.id}",
+                )
 
                 OutlinedButton(
                     onClick = { onWhatsAppOrder(selectedColor, selectedSize) },
-                    border = BorderStroke(1.dp, WhatsAppGreen.copy(alpha = 0.7f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = WhatsAppGreen),
-                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, WhatsAppGreen.copy(alpha = 0.6f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = WhatsAppGreen.copy(alpha = 0.10f),
+                        contentColor = WhatsAppGreen,
+                    ),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .height(48.dp)
                         .testTag("whatsapp_order_button_${product.id}"),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Chat,
+                        imageVector = Icons.AutoMirrored.Filled.Chat,
                         contentDescription = "طلب عبر واتساب",
                         modifier = Modifier.size(18.dp),
                     )

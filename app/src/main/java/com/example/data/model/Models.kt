@@ -233,9 +233,10 @@ object AppCatalog {
         "PENDING" -> "قيد الانتظار"
         "CONFIRMED" -> "تم التأكيد"
         "SHIPPED" -> "في الطريق"
+        "DELIVERED" -> "تم التسليم"
         "COMPLETED" -> "مكتمل"
         "CANCELLED" -> "ملغى"
-        else -> code
+        else -> "قيد الانتظار"
     }
 
     fun verificationLabel(code: String): String = when (code) {

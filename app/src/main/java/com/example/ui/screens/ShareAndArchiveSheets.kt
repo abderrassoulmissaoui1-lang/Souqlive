@@ -19,7 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -60,16 +60,20 @@ import com.example.data.model.SellerReview
 import com.example.data.security.SecurityUtils
 import com.example.ui.components.InteractiveStarRating
 import com.example.ui.components.MoroccanFlagView
+import com.example.ui.components.TikTokCard
+import com.example.ui.components.TikTokPrimaryButton
+import com.example.ui.components.TikTokSecondaryButton
 import com.example.ui.components.VerifiedSellerBadge
-import com.example.ui.theme.CoralPrimary
-import com.example.ui.theme.DangerRed
+import com.example.ui.components.tikTokTextFieldColors
 import com.example.ui.theme.EmeraldVerified
-import com.example.ui.theme.GlassCard
 import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TikTokDivider
+import com.example.ui.theme.TikTokInk
+import com.example.ui.theme.TikTokInkMuted
+import com.example.ui.theme.TikTokInkSecondary
+import com.example.ui.theme.TikTokInputBg
+import com.example.ui.theme.TikTokPink
+import com.example.ui.theme.TikTokSurfaceWhite
 import com.example.ui.theme.WhatsAppGreen
 
 fun shareCleanText(context: Context, title: String, message: String) {
@@ -84,7 +88,7 @@ fun shareCleanText(context: Context, title: String, message: String) {
 }
 
 fun buildCleanStreamShareMessage(stream: LiveStream): String = buildString {
-    appendLine("شاهد هذا البث المباشر على سوق لايف المغرب")
+    appendLine("شاهد هذا البث المباشر على MissLive التجارة مباشرة")
     appendLine("المتجر: ${stream.sellerName}")
     appendLine("العنوان: ${stream.title}")
     appendLine("المدينة: ${stream.sellerCity} • الفئة: ${stream.category}")
@@ -94,7 +98,7 @@ fun buildCleanStreamShareMessage(stream: LiveStream): String = buildString {
 }
 
 fun buildCleanClipShareMessage(broadcast: SavedBroadcast, clipSummary: String? = null): String = buildString {
-    appendLine("مقطع من بث مباشر على سوق لايف المغرب")
+    appendLine("مقطع من بث مباشر على MissLive التجارة مباشرة")
     appendLine("المتجر: ${broadcast.sellerName} (${broadcast.sellerCity})")
     appendLine("البث: ${broadcast.title}")
     if (!clipSummary.isNullOrBlank()) {
@@ -116,7 +120,7 @@ fun ShareStreamBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ObsidianSurface.copy(alpha = 0.94f),
+        containerColor = TikTokSurfaceWhite,
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Column(
@@ -130,57 +134,52 @@ fun ShareStreamBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     MoroccanFlagView(modifier = Modifier.size(width = 28.dp, height = 18.dp))
-                    Text("مشاركة البث مع المتابعين", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                    Text("مشاركة البث مع المتابعين", style = MaterialTheme.typography.headlineSmall, color = TikTokInk, fontWeight = FontWeight.Bold)
                 }
 
-                GlassCard(accent = GoldAccent, contentPadding = 14.dp) {
-                    Text(cleanMessage.trim(), style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                TikTokCard(containerColor = TikTokInputBg, contentPadding = 14.dp) {
+                    Text(cleanMessage.trim(), style = MaterialTheme.typography.bodyMedium, color = TikTokInk)
                 }
 
-                Button(
+                TikTokPrimaryButton(
+                    text = "مشاركة نظيفة مع متابعيك",
+                    icon = Icons.Filled.Share,
+                    height = 50.dp,
                     onClick = {
                         shareCleanText(context, "بث مباشر — ${stream.sellerName}", cleanMessage)
                         onDismiss()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = CoralPrimary),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().height(52.dp).testTag("share_stream_system_button"),
-                ) {
-                    Icon(Icons.Filled.Share, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("مشاركة نظيفة مع متابعيك", style = MaterialTheme.typography.labelLarge)
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "share_stream_system_button",
+                )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
+                    TikTokSecondaryButton(
+                        text = "واتساب",
+                        icon = Icons.AutoMirrored.Filled.Chat,
+                        containerColor = WhatsAppGreen.copy(alpha = 0.12f),
+                        contentColor = WhatsAppGreen,
+                        borderColor = WhatsAppGreen.copy(alpha = 0.45f),
                         onClick = {
                             val ok = SecurityUtils.openWhatsApp(context, stream.whatsappNumber.ifBlank { "212" }, cleanMessage)
                             if (!ok) shareCleanText(context, stream.sellerName, cleanMessage)
                             onDismiss()
                         },
-                        border = BorderStroke(1.dp, WhatsAppGreen),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f).height(48.dp).testTag("share_stream_whatsapp_button"),
-                    ) {
-                        Icon(Icons.Filled.Chat, contentDescription = null, tint = WhatsAppGreen, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("واتساب", color = WhatsAppGreen)
-                    }
-                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        testTag = "share_stream_whatsapp_button",
+                    )
+                    TikTokSecondaryButton(
+                        text = "نسخ",
+                        icon = Icons.Filled.ContentCopy,
                         onClick = {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            clipboard?.setPrimaryClip(ClipData.newPlainText("SouqLive", cleanMessage))
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("MissLive", cleanMessage))
                             onNotify("تم نسخ رسالة البث النظيفة!")
                             onDismiss()
                         },
-                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f)),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f).height(48.dp).testTag("share_stream_copy_button"),
-                    ) {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("نسخ", color = GoldAccent)
-                    }
+                        modifier = Modifier.weight(1f),
+                        testTag = "share_stream_copy_button",
+                    )
                 }
                 Spacer(Modifier.height(14.dp))
             }
@@ -207,7 +206,7 @@ fun SellerRatingsBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ObsidianSurface.copy(alpha = 0.94f),
+        containerColor = TikTokSurfaceWhite,
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Column(
@@ -223,15 +222,15 @@ fun SellerRatingsBottomSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("تقييمات البائع", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                        Text("تقييمات البائع", style = MaterialTheme.typography.headlineSmall, color = TikTokInk, fontWeight = FontWeight.Bold)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(stream.sellerName, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            Text(stream.sellerName, style = MaterialTheme.typography.bodySmall, color = TikTokInkMuted)
                             if (stream.sellerVerified) VerifiedSellerBadge()
                         }
                     }
                     Surface(
-                        color = GoldAccent.copy(alpha = 0.18f),
-                        shape = RoundedCornerShape(14.dp),
+                        color = GoldAccent.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(10.dp),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -242,53 +241,53 @@ fun SellerRatingsBottomSheet(
                             Text(
                                 text = if (reviews.isEmpty()) "جديد" else String.format("%.1f", avgRating),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = GoldAccent,
+                                color = TikTokInk,
+                                fontWeight = FontWeight.Bold,
                             )
                         }
                     }
                 }
 
-                GlassCard(accent = GoldAccent, contentPadding = 14.dp) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        InteractiveStarRating(rating = newRating, onRatingChanged = { newRating = it })
-                        OutlinedTextField(
-                            value = newComment,
-                            onValueChange = { if (it.length <= 300) newComment = it },
-                            label = { Text("اكتب تقييمك للبائع") },
-                            maxLines = 2,
-                            modifier = Modifier.fillMaxWidth().testTag("ratings_sheet_comment_input"),
-                        )
-                        Button(
-                            onClick = {
-                                onSubmitReview(newRating.toLong(), newComment)
-                                newComment = ""
-                            },
-                            enabled = !isBusy && newComment.trim().length >= 2,
-                            colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = ObsidianBg),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("ratings_sheet_submit_button"),
-                        ) {
-                            Text("إرسال التقييم", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
+                TikTokCard(containerColor = TikTokInputBg, contentPadding = 14.dp) {
+                    InteractiveStarRating(rating = newRating, onRatingChanged = { newRating = it })
+                    OutlinedTextField(
+                        value = newComment,
+                        onValueChange = { if (it.length <= 300) newComment = it },
+                        label = { Text("اكتب تقييمك للبائع") },
+                        maxLines = 2,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = tikTokTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth().testTag("ratings_sheet_comment_input"),
+                    )
+                    TikTokPrimaryButton(
+                        text = "إرسال التقييم",
+                        enabled = newComment.trim().length >= 2,
+                        isBusy = isBusy,
+                        height = 48.dp,
+                        onClick = {
+                            onSubmitReview(newRating.toLong(), newComment)
+                            newComment = ""
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "ratings_sheet_submit_button",
+                    )
                 }
 
                 reviews.forEach { rev ->
-                    GlassCard(contentPadding = 12.dp, shape = RoundedCornerShape(16.dp)) {
+                    TikTokCard(containerColor = TikTokInputBg, contentPadding = 12.dp, shape = RoundedCornerShape(12.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(rev.reviewerName, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                            Text(rev.reviewerName, style = MaterialTheme.typography.titleSmall, color = TikTokInk, fontWeight = FontWeight.SemiBold)
                             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                 repeat(rev.rating.toInt().coerceIn(1, 5)) {
                                     Icon(Icons.Filled.Star, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(14.dp))
                                 }
                             }
                         }
-                        Spacer(Modifier.height(4.dp))
-                        Text(rev.comment, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        Text(rev.comment, style = MaterialTheme.typography.bodySmall, color = TikTokInkSecondary)
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -315,7 +314,7 @@ fun SavedBroadcastsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ObsidianSurface.copy(alpha = 0.94f),
+        containerColor = TikTokSurfaceWhite,
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Column(
@@ -326,137 +325,137 @@ fun SavedBroadcastsSheet(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Filled.Movie, contentDescription = null, tint = GoldAccent)
-                    Text("بثوثي المحفوظة والمقاطع", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                    Icon(Icons.Filled.Movie, contentDescription = null, tint = TikTokPink)
+                    Text("بثوثي المحفوظة والمقاطع", style = MaterialTheme.typography.headlineSmall, color = TikTokInk, fontWeight = FontWeight.Bold)
                 }
                 Text(
                     text = "احتفظ ببثك المباشر في حسابك لقص مقاطع مميزة ومشاركتها مع متابعيك في أي وقت.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = TikTokInkMuted,
                 )
 
                 if (savedBroadcasts.isEmpty()) {
-                    GlassCard(contentPadding = 20.dp) {
+                    TikTokCard(containerColor = TikTokInputBg, contentPadding = 18.dp) {
                         Text(
                             text = "لا توجد بثوث محفوظة بعد. أثناء البث المباشر اضغط زر «حفظ البث» داخل شاشة الكاميرا ليُحفَظ هنا.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary,
+                            color = TikTokInkSecondary,
                         )
                     }
                 } else {
                     savedBroadcasts.forEach { rec ->
-                        GlassCard(accent = EmeraldVerified, contentPadding = 14.dp) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(rec.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.Bold)
-                                        Text(
-                                            text = "${rec.category} • ${rec.sellerCity} • ${rec.durationSeconds / 60}د ${rec.durationSeconds % 60}ث",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = TextSecondary,
-                                        )
-                                    }
-                                    IconButton(onClick = { onDeleteBroadcast(rec.id) }) {
-                                        Icon(Icons.Filled.DeleteOutline, contentDescription = "حذف البث المحفوظ", tint = DangerRed)
-                                    }
+                        TikTokCard(
+                            containerColor = TikTokSurfaceWhite,
+                            borderColor = TikTokDivider,
+                            contentPadding = 14.dp,
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(rec.title, style = MaterialTheme.typography.titleSmall, color = TikTokInk, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = "${rec.category} • ${rec.sellerCity} • ${rec.durationSeconds / 60}د ${rec.durationSeconds % 60}ث",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TikTokInkMuted,
+                                    )
                                 }
-
-                                if (rec.clipSummaries.isNotEmpty()) {
-                                    rec.clipSummaries.forEach { clip ->
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(10.dp))
-                                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text("✂️ $clip", style = MaterialTheme.typography.bodySmall, color = GoldAccent, modifier = Modifier.weight(1f))
-                                            IconButton(
-                                                onClick = {
-                                                    shareCleanText(
-                                                        context,
-                                                        "مقطع من بث ${rec.sellerName}",
-                                                        buildCleanClipShareMessage(rec, clip),
-                                                    )
-                                                },
-                                            ) {
-                                                Icon(Icons.Filled.Share, contentDescription = "مشاركة المقطع", tint = EmeraldVerified, modifier = Modifier.size(18.dp))
-                                            }
-                                        }
-                                    }
+                                IconButton(onClick = { onDeleteBroadcast(rec.id) }) {
+                                    Icon(Icons.Filled.DeleteOutline, contentDescription = "حذف البث المحفوظ", tint = TikTokPink)
                                 }
+                            }
 
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            activeClipTargetId = if (activeClipTargetId == rec.id) null else rec.id
-                                        },
-                                        border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f)),
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.weight(1f).height(48.dp),
+                            if (rec.clipSummaries.isNotEmpty()) {
+                                rec.clipSummaries.forEach { clip ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(TikTokInputBg, RoundedCornerShape(10.dp))
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Icon(Icons.Filled.ContentCut, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("أخذ مقطع", color = GoldAccent, style = MaterialTheme.typography.labelMedium)
-                                    }
-                                    Button(
-                                        onClick = {
-                                            shareCleanText(context, rec.title, buildCleanClipShareMessage(rec))
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = CoralPrimary),
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.weight(1f).height(48.dp),
-                                    ) {
-                                        Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("مشاركة", style = MaterialTheme.typography.labelMedium)
-                                    }
-                                }
-
-                                if (activeClipTargetId == rec.id) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedTextField(
-                                            value = clipTitle,
-                                            onValueChange = { if (it.length <= 45) clipTitle = it },
-                                            label = { Text("عنوان المقطع") },
-                                            singleLine = true,
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            OutlinedTextField(
-                                                value = clipStartSec,
-                                                onValueChange = { if (it.length <= 8) clipStartSec = it },
-                                                label = { Text("من") },
-                                                singleLine = true,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            OutlinedTextField(
-                                                value = clipEndSec,
-                                                onValueChange = { if (it.length <= 8) clipEndSec = it },
-                                                label = { Text("إلى") },
-                                                singleLine = true,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                        }
-                                        Button(
+                                        Text("✂️ $clip", style = MaterialTheme.typography.bodySmall, color = TikTokInk, modifier = Modifier.weight(1f))
+                                        IconButton(
                                             onClick = {
-                                                val label = clipTitle.trim().ifBlank { "مقطع مميز" }
-                                                onAddClip(rec, label, "$clipStartSec - $clipEndSec")
-                                                clipTitle = ""
-                                                activeClipTargetId = null
+                                                shareCleanText(
+                                                    context,
+                                                    "مقطع من بث ${rec.sellerName}",
+                                                    buildCleanClipShareMessage(rec, clip),
+                                                )
                                             },
-                                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldVerified, contentColor = ObsidianBg),
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.fillMaxWidth().height(48.dp),
                                         ) {
-                                            Text("حفظ المقطع ومشاركته لاحقاً")
+                                            Icon(Icons.Filled.Share, contentDescription = "مشاركة المقطع", tint = TikTokPink, modifier = Modifier.size(18.dp))
                                         }
                                     }
+                                }
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                TikTokSecondaryButton(
+                                    text = "أخذ مقطع",
+                                    icon = Icons.Filled.ContentCut,
+                                    onClick = {
+                                        activeClipTargetId = if (activeClipTargetId == rec.id) null else rec.id
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TikTokPrimaryButton(
+                                    text = "مشاركة",
+                                    icon = Icons.Filled.Share,
+                                    height = 48.dp,
+                                    onClick = {
+                                        shareCleanText(context, rec.title, buildCleanClipShareMessage(rec))
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+
+                            if (activeClipTargetId == rec.id) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = clipTitle,
+                                        onValueChange = { if (it.length <= 45) clipTitle = it },
+                                        label = { Text("عنوان المقطع") },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = tikTokTextFieldColors(),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = clipStartSec,
+                                            onValueChange = { if (it.length <= 8) clipStartSec = it },
+                                            label = { Text("من") },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = tikTokTextFieldColors(),
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        OutlinedTextField(
+                                            value = clipEndSec,
+                                            onValueChange = { if (it.length <= 8) clipEndSec = it },
+                                            label = { Text("إلى") },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = tikTokTextFieldColors(),
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    TikTokPrimaryButton(
+                                        text = "حفظ المقطع ومشاركته لاحقاً",
+                                        containerColor = EmeraldVerified,
+                                        height = 48.dp,
+                                        onClick = {
+                                            val label = clipTitle.trim().ifBlank { "مقطع مميز" }
+                                            onAddClip(rec, label, "$clipStartSec - $clipEndSec")
+                                            clipTitle = ""
+                                            activeClipTargetId = null
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
                                 }
                             }
                         }

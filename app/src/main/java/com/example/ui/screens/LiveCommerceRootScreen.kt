@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -37,8 +38,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LocalShipping
@@ -97,8 +101,18 @@ import com.example.data.model.LiveStream
 import com.example.data.model.Product
 import com.example.data.model.UiState
 import com.example.data.security.SecurityUtils
+import com.example.data.storage.FeedDisplayMode
+import com.example.data.storage.LocalAppStore
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.ui.components.HomeTopFeedTab
 import com.example.ui.components.LivePulseBadge
+import com.example.ui.components.MainNavTab
 import com.example.ui.components.MoroccanFlagView
+import com.example.ui.components.TikTokBottomNavBar
+import com.example.ui.components.TikTokHomeTopTabsBar
+import com.example.ui.components.TikTokPermissionDialog
 import com.example.ui.components.VerifiedSellerBadge
 import com.example.ui.components.ZellijSplashOverlay
 import com.example.ui.components.coverDrawableFor
@@ -111,11 +125,10 @@ import com.example.ui.theme.ObsidianStroke
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppLanguage
 import com.example.ui.i18n.LocalAppStrings
-import com.example.ui.i18n.AppLanguage
-import com.example.ui.i18n.LocalAppLanguage
-import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TikTokCyan
+import com.example.ui.theme.TikTokPink
 import com.example.ui.theme.WhatsAppGreen
 import com.example.ui.theme.glassBorderBrush
 import com.example.ui.theme.glassPanel
@@ -147,6 +160,7 @@ fun LiveCommerceRootScreen(
     val streams = (feedState as? UiState.Success)?.data ?: AppCatalog.starterShowcaseStreams
     val selectedStream by viewModel.selectedStream.collectAsStateWithLifecycle()
     val activeProducts by viewModel.activeProducts.collectAsStateWithLifecycle()
+    val catalogProducts by viewModel.allCatalogProducts.collectAsStateWithLifecycle()
     val activeMessages by viewModel.activeMessages.collectAsStateWithLifecycle()
     val activeSellerReviews by viewModel.activeSellerReviews.collectAsStateWithLifecycle()
     val friends by viewModel.friends.collectAsStateWithLifecycle()
@@ -160,6 +174,48 @@ fun LiveCommerceRootScreen(
     val buyerOrders by viewModel.buyerOrders.collectAsStateWithLifecycle()
     val sellerOrders by viewModel.sellerOrders.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
+
+    var feedMode by remember { mutableStateOf(LocalAppStore.loadFeedMode(context)) }
+    var favoriteIds by remember { mutableStateOf(LocalAppStore.loadFavorites(context)) }
+    var likedStreamIds by remember { mutableStateOf(LocalAppStore.loadLikedStreamIds(context)) }
+    var onboardingData by remember { mutableStateOf(LocalAppStore.loadOnboardingData(context)) }
+
+    var selectedMainTab by remember { mutableStateOf(MainNavTab.HOME) }
+    var homeTopTab by remember {
+        mutableStateOf(
+            if (LocalAppStore.loadFeedMode(context) == FeedDisplayMode.PRODUCTS) HomeTopFeedTab.EXPLORE
+            else HomeTopFeedTab.FOR_YOU
+        )
+    }
+    var showSettingsOverlay by remember { mutableStateOf(false) }
+    var showRightProductsOverlay by remember { mutableStateOf(false) }
+    var showTikTokLoginSheet by remember { mutableStateOf(false) }
+    var showBirthdayOnboarding by remember { mutableStateOf(false) }
+    var showNicknameOnboarding by remember { mutableStateOf(false) }
+    var showPermissionPromptDialog by remember { mutableStateOf(false) }
+    var pendingCreateAfterPermission by remember { mutableStateOf(false) }
+
+    val sellerRevenueMad = remember(sellerOrders) {
+        sellerOrders.filter { it.status != "CANCELLED" }.sumOf { it.totalPrice }.toInt()
+    }
+    val activeSellerStreamCount = remember(myStreams) {
+        myStreams.count { it.status == "LIVE" }
+    }
+    val myOwnedProducts = remember(catalogProducts, viewModel.currentUserId) {
+        catalogProducts.filter { it.first.sellerId == viewModel.currentUserId && !it.first.previewOnly }
+            .map { it.second }
+    }
+    val setFeedMode: (FeedDisplayMode) -> Unit = { newMode ->
+        feedMode = newMode
+        LocalAppStore.saveFeedMode(context, newMode)
+        homeTopTab = if (newMode == FeedDisplayMode.PRODUCTS) HomeTopFeedTab.EXPLORE else HomeTopFeedTab.FOR_YOU
+    }
+    val toggleFavoriteProduct: (String) -> Unit = { prodId ->
+        favoriteIds = LocalAppStore.toggleFavorite(context, prodId)
+    }
+    val toggleLikedStreamLocal: (String) -> Unit = { streamId ->
+        likedStreamIds = LocalAppStore.toggleLikedStream(context, streamId)
+    }
 
     // Real runtime permissions state
     var hasCameraPerm by remember { mutableStateOf(LocationHelper.hasCameraPermission(context)) }
@@ -191,6 +247,10 @@ fun LiveCommerceRootScreen(
         if (hasLocationPerm) {
             refreshGpsLocation()
         }
+        if (pendingCreateAfterPermission && hasCameraPerm && hasAudioPerm) {
+            pendingCreateAfterPermission = false
+            showPermissionPromptDialog = false
+        }
     }
 
     val requestAllPermissions = {
@@ -204,20 +264,25 @@ fun LiveCommerceRootScreen(
         )
     }
 
+    val requestCameraMicPermissions = {
+        permissionsLauncher.launch(
+            arrayOf(
+                Manifest.permission.CAMERA,
+                Manifest.permission.RECORD_AUDIO,
+            )
+        )
+    }
+
     var showZellijSplash by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
-        delay(1900)
+        delay(1700)
         showZellijSplash = false
     }
 
     LaunchedEffect(showZellijSplash) {
-        if (!showZellijSplash) {
-            if (!hasCameraPerm || !hasAudioPerm || !hasLocationPerm) {
-                requestAllPermissions()
-            } else {
-                refreshGpsLocation()
-            }
+        if (!showZellijSplash && hasLocationPerm) {
+            refreshGpsLocation()
         }
     }
 
@@ -236,29 +301,43 @@ fun LiveCommerceRootScreen(
     var showRatingsSheet by remember { mutableStateOf(false) }
     var showSavedBroadcastsSheet by remember { mutableStateOf(false) }
     var shareStreamTarget by remember { mutableStateOf<LiveStream?>(null) }
+    var shareProductTarget by remember { mutableStateOf<Pair<LiveStream, Product>?>(null) }
     var activeBroadcasterStream by remember { mutableStateOf<LiveStream?>(null) }
 
-    // Immediately launch nested 4-step Merchant KYC Wizard after Google Sign-In as a merchant
-    LaunchedEffect(openMerchantWizardOnStart, viewModel.isSignedIn) {
+    // Automatically launch TikTok onboarding (Birthday -> Nickname) and then nested 4-step KYC wizard after signing in
+    LaunchedEffect(openMerchantWizardOnStart, viewModel.isSignedIn, sellerKyc) {
         if (openMerchantWizardOnStart && viewModel.isSignedIn) {
             showZellijSplash = false
-            kycMandatoryNotice = true
-            showKycSheet = true
+            val currentOnboarding = LocalAppStore.loadOnboardingData(context)
+            onboardingData = currentOnboarding
+            if (!currentOnboarding.completed) {
+                showBirthdayOnboarding = true
+            } else {
+                val alreadyVerified = sellerKyc != null &&
+                    sellerKyc!!.fullName.length >= 4 &&
+                    sellerKyc!!.hasSelfieCapture &&
+                    sellerKyc!!.phoneConfirmed
+                if (!alreadyVerified) {
+                    kycMandatoryNotice = true
+                    showKycSheet = true
+                }
+            }
             onMerchantWizardConsumed()
         }
     }
 
     val promptSignInInSettings: (String) -> Unit = { msg ->
-        scope.launch {
-            horizontalPagerState.animateScrollToPage(0)
-            snackbarHostState.showSnackbar(msg)
-        }
+        showTikTokLoginSheet = true
+        scope.launch { snackbarHostState.showSnackbar(msg) }
     }
 
-    // Mandatory merchant verification gate before launching any broadcast
+    // Mandatory merchant verification gate + TikTok contextual Camera/Mic permission sheet
     val attemptGoLive: () -> Unit = {
-        if (!viewModel.isSignedIn) {
-            promptSignInInSettings("سجّل الدخول كتاجر بحساب Google من الإعدادات لتوثيق هويتك وبدء بث مباشر.")
+        if (!hasCameraPerm || !hasAudioPerm) {
+            pendingCreateAfterPermission = true
+            showPermissionPromptDialog = true
+        } else if (!viewModel.isSignedIn) {
+            promptSignInInSettings("سجّل الدخول بحساب Google لبدء بث مباشر أو إضافة منتجاتك.")
         } else {
             val kyc = sellerKyc
             val isReady = kyc != null &&
@@ -283,149 +362,349 @@ fun LiveCommerceRootScreen(
         }
     }
 
-    // System back button returns to Center Live Feed (Page 1) if on Left or Right panel
-    BackHandler(enabled = horizontalPagerState.currentPage != 1) {
-        scope.launch { horizontalPagerState.animateScrollToPage(1) }
+    BackHandler(enabled = showSettingsOverlay || showRightProductsOverlay || selectedMainTab != MainNavTab.HOME) {
+        when {
+            showRightProductsOverlay -> showRightProductsOverlay = false
+            showSettingsOverlay -> showSettingsOverlay = false
+            selectedMainTab != MainNavTab.HOME -> selectedMainTab = MainNavTab.HOME
+        }
+    }
+
+    val isDarkFeedChrome = selectedMainTab == MainNavTab.HOME && homeTopTab != HomeTopFeedTab.EXPLORE
+    val favoriteProductPairs = remember(catalogProducts, favoriteIds) {
+        catalogProducts.filter { it.second.id in favoriteIds }
+    }
+    val likedStreamItems = remember(streams, likedStreamIds) {
+        streams.filter { it.id in likedStreamIds }
+    }
+    val totalLikesReceived = remember(myStreams, localLikes, streams) {
+        val myLikes = myStreams.sumOf { localLikes[it.id] ?: it.likeCount }
+        if (myLikes > 0L) myLikes else likedStreamIds.size.toLong()
+    }
+    val displayHandle = remember(onboardingData.handle, viewModel.currentUserEmail) {
+        onboardingData.handle.ifBlank {
+            val prefix = viewModel.currentUserEmail.substringBefore("@")
+                .lowercase()
+                .replace(Regex("[^a-z0-9._]"), "")
+            if (prefix.isNotBlank()) "@$prefix" else "@misslive.user"
+        }
+    }
+    val displayProfileName = remember(onboardingData.nickname, userProfile?.displayName, viewModel.currentUserName) {
+        onboardingData.nickname.ifBlank {
+            userProfile?.displayName?.ifBlank { viewModel.currentUserName } ?: viewModel.currentUserName
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
-            containerColor = ObsidianBg,
+            containerColor = if (isDarkFeedChrome) ObsidianBg else Color.White,
             snackbarHost = { SnackbarHost(snackbarHostState) },
-        ) { _ ->
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                HorizontalPager(
-                    state = horizontalPagerState,
-                    beyondViewportPageCount = 1,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(ObsidianBg)
-                        .testTag("main_horizontal_pager"),
-                ) { page ->
-                    when (page) {
-                        0 -> LeftSettingsRatingsPanel(
-                            friends = friends,
-                            userProfile = userProfile,
-                            sellerKyc = sellerKyc,
-                            userLocation = userLocation,
-                            hasCameraPermission = hasCameraPerm,
-                            hasAudioPermission = hasAudioPerm,
-                            hasLocationPermission = hasLocationPerm,
-                            isSignedIn = viewModel.isSignedIn,
-                            currentUserEmail = viewModel.currentUserEmail,
-                            fallbackUserName = viewModel.currentUserName,
-                            isBusy = isBusy,
-                            buyerOrderCount = buyerOrders.size,
-                            sellerOrderCount = sellerOrders.size,
-                            savedBroadcastCount = savedBroadcasts.size,
-                            onBackToLive = { scope.launch { horizontalPagerState.animateScrollToPage(1) } },
-                            onRequestPermissions = requestAllPermissions,
-                            onRefreshLocation = {
-                                if (hasLocationPerm) {
-                                    refreshGpsLocation()
-                                    scope.launch { snackbarHostState.showSnackbar("تم تحديث موقعك وترتيب البثوث القريبة أولاً.") }
-                                } else {
-                                    requestAllPermissions()
-                                }
-                            },
-                            onRemoveFriend = viewModel::removeFriend,
-                            onOpenGoLive = attemptGoLive,
-                            onOpenSellerStudio = {
-                                if (!viewModel.isSignedIn) {
-                                    promptSignInInSettings("سجّل الدخول بحساب Google من الإعدادات لإدارة منتجاتك.")
-                                } else {
-                                    showSellerStudioSheet = true
-                                }
-                            },
-                            onOpenKyc = {
-                                if (!viewModel.isSignedIn) {
-                                    promptSignInInSettings("سجّل الدخول كتاجر بحساب Google من الإعدادات لتوثيق هويتك.")
-                                } else {
-                                    kycMandatoryNotice = false
-                                    showKycSheet = true
-                                }
-                            },
-                            onOpenOrders = {
-                                if (!viewModel.isSignedIn) {
-                                    promptSignInInSettings("سجّل الدخول بحساب Google من الإعدادات لعرض طلباتك ومبيعاتك.")
-                                } else {
-                                    showOrdersSheet = true
-                                }
-                            },
-                            onOpenSavedArchive = {
-                                if (!viewModel.isSignedIn) {
-                                    promptSignInInSettings("سجّل الدخول بحساب Google من الإعدادات لعرض بثوثك المحفوظة ومقاطعك.")
-                                } else {
-                                    showSavedBroadcastsSheet = true
-                                }
-                            },
-                            onSaveProfile = { name, city, country, wa, deliv, fee, cur, role, lat, lng ->
-                                viewModel.saveProfile(name, city, country, wa, deliv, fee, cur, role, lat, lng)
-                            },
-                            onSelectLanguage = onSelectLanguage,
-                            onRequestMerchantSignIn = onRequestMerchantWizardOnAuth,
-                            onAuthSuccess = { asMerchant ->
-                                scope.launch {
-                                    snackbarHostState.showSnackbar(
-                                        if (asMerchant) {
-                                            "مرحباً أيها التاجر! أكمل خطوات تأكيد الهوية والموقع."
-                                        } else {
-                                            "مرحباً بك كزائر! تم تسجيل الدخول بحساب Google بنجاح."
+            bottomBar = {
+                if (!showSettingsOverlay && !showRightProductsOverlay) {
+                    TikTokBottomNavBar(
+                        selectedTab = selectedMainTab,
+                        isDarkSurface = isDarkFeedChrome,
+                        showFriendsDot = friends.isNotEmpty() || streams.any { !it.previewOnly },
+                        inboxBadgeCount = sellerOrders.count { it.status == "PENDING" || it.status == "NEW" },
+                        onSelectTab = { tab -> selectedMainTab = tab },
+                        onCreateClick = attemptGoLive,
+                    )
+                }
+            },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = innerPadding.calculateBottomPadding()),
+            ) {
+                when (selectedMainTab) {
+                    MainNavTab.HOME -> {
+                        val followingStreams = remember(streams, friendIds) {
+                            val matched = streams.filter { it.sellerId in friendIds }
+                            if (matched.isNotEmpty()) matched else streams
+                        }
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            when (homeTopTab) {
+                                HomeTopFeedTab.EXPLORE -> {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color.White),
+                                    ) {
+                                        TikTokHomeTopTabsBar(
+                                            selectedTab = homeTopTab,
+                                            isLightTheme = true,
+                                            onSelectTab = { tab ->
+                                                homeTopTab = tab
+                                                if (tab == HomeTopFeedTab.EXPLORE) setFeedMode(FeedDisplayMode.PRODUCTS)
+                                                else setFeedMode(FeedDisplayMode.STREAMS)
+                                            },
+                                            onSearchClick = { /* Explore already shows inline search */ },
+                                            onLiveTvClick = attemptGoLive,
+                                        )
+                                        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                                            ProductsShowcaseFeedPane(
+                                                catalogItems = catalogProducts,
+                                                favoriteIds = favoriteIds,
+                                                distanceLabelFor = viewModel::distanceLabelFor,
+                                                onToggleFavorite = toggleFavoriteProduct,
+                                                onOpenStream = { st ->
+                                                    viewModel.selectActiveStream(st)
+                                                    setFeedMode(FeedDisplayMode.STREAMS)
+                                                },
+                                                onOrderProduct = { st, prod, color, size ->
+                                                    viewModel.selectActiveStream(st)
+                                                    checkoutTarget = CheckoutTarget(st, prod, color, size)
+                                                },
+                                                onShareProduct = { st, prod ->
+                                                    shareProductTarget = st to prod
+                                                },
+                                                onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                                            )
                                         }
+                                    }
+                                }
+
+                                HomeTopFeedTab.FOR_YOU, HomeTopFeedTab.FOLLOWING -> {
+                                    val feedItems = if (homeTopTab == HomeTopFeedTab.FOLLOWING) followingStreams else streams
+                                    VerticalLiveFeedPane(
+                                        streams = feedItems,
+                                        initialStreamId = selectedStream.id,
+                                        currentUserId = viewModel.currentUserId,
+                                        friendIds = friendIds,
+                                        likedStreamIds = likedStreamIds,
+                                        activeProducts = activeProducts,
+                                        activeMessages = activeMessages,
+                                        localLikes = localLikes,
+                                        homeTopTab = homeTopTab,
+                                        onSelectTopTab = { tab ->
+                                            homeTopTab = tab
+                                            if (tab == HomeTopFeedTab.EXPLORE) setFeedMode(FeedDisplayMode.PRODUCTS)
+                                            else setFeedMode(FeedDisplayMode.STREAMS)
+                                        },
+                                        distanceLabelFor = viewModel::distanceLabelFor,
+                                        onActiveStreamChanged = viewModel::selectActiveStream,
+                                        onOpenLeftSettings = { showSettingsOverlay = true },
+                                        onOpenRightProducts = { showRightProductsOverlay = true },
+                                        onSwitchToProductsFeed = { homeTopTab = HomeTopFeedTab.EXPLORE },
+                                        onOpenRatings = { st ->
+                                            viewModel.selectActiveStream(st)
+                                            showRatingsSheet = true
+                                        },
+                                        onShareStream = { st -> shareStreamTarget = st },
+                                        onOpenGoLive = attemptGoLive,
+                                        onAddOrRemoveFriend = { st ->
+                                            if (!viewModel.isSignedIn) {
+                                                promptSignInInSettings("سجّل الدخول بحساب Google لإضافة الأصدقاء.")
+                                            } else if (st.sellerId in friendIds) {
+                                                viewModel.removeFriend(st.sellerId)
+                                            } else {
+                                                viewModel.addFriend(st)
+                                            }
+                                        },
+                                        onOpenBroadcasterCamera = { st ->
+                                            viewModel.selectActiveStream(st)
+                                            activeBroadcasterStream = st
+                                        },
+                                        onLike = { st ->
+                                            toggleLikedStreamLocal(st.id)
+                                            viewModel.sendLike(st)
+                                        },
+                                        onSendChat = viewModel::sendChat,
+                                        onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
                                     )
                                 }
-                            },
-                            onSignOut = {
-                                signOutUser(credentialManager, scope)
-                            },
-                        )
+                            }
+                        }
+                    }
 
-                        1 -> VerticalLiveFeedPane(
+                    MainNavTab.FRIENDS -> {
+                        TikTokFriendsTab(
+                            friends = friends,
                             streams = streams,
-                            currentUserId = viewModel.currentUserId,
                             friendIds = friendIds,
-                            activeProducts = activeProducts,
-                            activeMessages = activeMessages,
-                            localLikes = localLikes,
-                            distanceLabelFor = viewModel::distanceLabelFor,
-                            onActiveStreamChanged = viewModel::selectActiveStream,
-                            onOpenLeftSettings = { scope.launch { horizontalPagerState.animateScrollToPage(0) } },
-                            onOpenRightProducts = { scope.launch { horizontalPagerState.animateScrollToPage(2) } },
-                            onOpenRatings = { st ->
-                                viewModel.selectActiveStream(st)
-                                showRatingsSheet = true
-                            },
-                            onShareStream = { st -> shareStreamTarget = st },
-                            onOpenGoLive = attemptGoLive,
-                            onAddOrRemoveFriend = { st ->
+                            isSignedIn = viewModel.isSignedIn,
+                            onAddFriend = { st ->
                                 if (!viewModel.isSignedIn) {
-                                    promptSignInInSettings("سجّل الدخول بحساب Google من الإعدادات لإضافة الأصدقاء.")
-                                } else if (st.sellerId in friendIds) {
-                                    viewModel.removeFriend(st.sellerId)
+                                    showTikTokLoginSheet = true
                                 } else {
                                     viewModel.addFriend(st)
                                 }
                             },
-                            onOpenBroadcasterCamera = { st ->
+                            onRemoveFriend = viewModel::removeFriend,
+                            onOpenStream = { st ->
                                 viewModel.selectActiveStream(st)
-                                activeBroadcasterStream = st
+                                homeTopTab = HomeTopFeedTab.FOR_YOU
+                                selectedMainTab = MainNavTab.HOME
                             },
-                            onLike = viewModel::sendLike,
-                            onSendChat = viewModel::sendChat,
-                            onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                            onSignInClick = { showTikTokLoginSheet = true },
                         )
+                    }
 
-                    2 -> RightProductsPanel(
-                        stream = selectedStream,
-                        products = activeProducts,
-                        onBackToLive = { scope.launch { horizontalPagerState.animateScrollToPage(1) } },
-                        onOrderProduct = { product, color, size ->
-                            checkoutTarget = CheckoutTarget(selectedStream, product, color, size)
-                        },
-                        onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
-                    )
+                    MainNavTab.INBOX -> {
+                        TikTokInboxTab(
+                            isSignedIn = viewModel.isSignedIn,
+                            buyerOrders = buyerOrders,
+                            sellerOrders = sellerOrders,
+                            savedBroadcasts = savedBroadcasts,
+                            onOpenOrders = { showOrdersSheet = true },
+                            onOpenSavedArchive = { showSavedBroadcastsSheet = true },
+                            onOpenSellerStudio = { showSellerStudioSheet = true },
+                            onSignInClick = { showTikTokLoginSheet = true },
+                        )
+                    }
+
+                    MainNavTab.PROFILE -> {
+                        TikTokProfileTab(
+                            isSignedIn = viewModel.isSignedIn,
+                            displayName = displayProfileName,
+                            handle = displayHandle,
+                            bio = onboardingData.bio,
+                            friendsCount = friends.size,
+                            ordersCount = buyerOrders.size + sellerOrders.size,
+                            totalLikes = totalLikesReceived,
+                            myStreams = myStreams,
+                            myProducts = myOwnedProducts,
+                            savedBroadcasts = savedBroadcasts,
+                            favoriteProducts = favoriteProductPairs,
+                            likedStreams = likedStreamItems,
+                            onOpenSettings = { showSettingsOverlay = true },
+                            onSignInClick = { showTikTokLoginSheet = true },
+                            onOpenCreateLive = attemptGoLive,
+                            onOpenSellerStudio = {
+                                if (!viewModel.isSignedIn) showTikTokLoginSheet = true
+                                else showSellerStudioSheet = true
+                            },
+                            onOpenSavedArchive = {
+                                if (!viewModel.isSignedIn) showTikTokLoginSheet = true
+                                else showSavedBroadcastsSheet = true
+                            },
+                            onOpenFriends = { selectedMainTab = MainNavTab.FRIENDS },
+                            onOpenStream = { st ->
+                                viewModel.selectActiveStream(st)
+                                homeTopTab = HomeTopFeedTab.FOR_YOU
+                                selectedMainTab = MainNavTab.HOME
+                            },
+                            onSaveNickname = { newNick ->
+                                LocalAppStore.saveNicknameAndComplete(context, newNick, viewModel.currentUserEmail)
+                                onboardingData = LocalAppStore.loadOnboardingData(context)
+                            },
+                            onSaveBio = { newBio ->
+                                LocalAppStore.saveBio(context, newBio)
+                                onboardingData = LocalAppStore.loadOnboardingData(context)
+                            },
+                        )
+                    }
                 }
             }
+        }
+
+        // Full-screen TikTok Settings & Privacy Overlay (opened via ☰ hamburger icon on Profile or Settings button)
+        if (showSettingsOverlay) {
+            LeftSettingsRatingsPanel(
+                friends = friends,
+                userProfile = userProfile,
+                sellerKyc = sellerKyc,
+                userLocation = userLocation,
+                hasCameraPermission = hasCameraPerm,
+                hasAudioPermission = hasAudioPerm,
+                hasLocationPermission = hasLocationPerm,
+                isSignedIn = viewModel.isSignedIn,
+                currentUserEmail = viewModel.currentUserEmail,
+                fallbackUserName = displayProfileName,
+                isBusy = isBusy,
+                buyerOrderCount = buyerOrders.size,
+                sellerOrderCount = sellerOrders.size,
+                savedBroadcastCount = savedBroadcasts.size,
+                favoriteCount = favoriteIds.size,
+                activeStreamCount = activeSellerStreamCount,
+                sellerRevenueMad = sellerRevenueMad,
+                feedMode = feedMode,
+                onChangeFeedMode = setFeedMode,
+                onBackToLive = { showSettingsOverlay = false },
+                onRequestPermissions = requestAllPermissions,
+                onRefreshLocation = {
+                    if (hasLocationPerm) {
+                        refreshGpsLocation()
+                        scope.launch { snackbarHostState.showSnackbar("تم تحديث موقعك وترتيب البثوث القريبة أولاً.") }
+                    } else {
+                        requestAllPermissions()
+                    }
+                },
+                onRemoveFriend = viewModel::removeFriend,
+                onOpenGoLive = {
+                    showSettingsOverlay = false
+                    attemptGoLive()
+                },
+                onOpenSellerStudio = {
+                    showSettingsOverlay = false
+                    if (!viewModel.isSignedIn) {
+                        promptSignInInSettings("سجّل الدخول بحساب Google لإدارة منتجاتك.")
+                    } else {
+                        showSellerStudioSheet = true
+                    }
+                },
+                onOpenKyc = {
+                    showSettingsOverlay = false
+                    if (!viewModel.isSignedIn) {
+                        promptSignInInSettings("سجّل الدخول بحساب Google لتوثيق هويتك.")
+                    } else {
+                        kycMandatoryNotice = false
+                        showKycSheet = true
+                    }
+                },
+                onOpenOrders = {
+                    showSettingsOverlay = false
+                    if (!viewModel.isSignedIn) {
+                        promptSignInInSettings("سجّل الدخول بحساب Google لعرض طلباتك ومبيعاتك.")
+                    } else {
+                        showOrdersSheet = true
+                    }
+                },
+                onOpenSavedArchive = {
+                    showSettingsOverlay = false
+                    if (!viewModel.isSignedIn) {
+                        promptSignInInSettings("سجّل الدخول بحساب Google لعرض بثوثك المحفوظة.")
+                    } else {
+                        showSavedBroadcastsSheet = true
+                    }
+                },
+                onSaveProfile = { name, city, country, wa, deliv, fee, cur, role, lat, lng ->
+                    viewModel.saveProfile(name, city, country, wa, deliv, fee, cur, role, lat, lng)
+                },
+                onSelectLanguage = onSelectLanguage,
+                onRequestMerchantSignIn = onRequestMerchantWizardOnAuth,
+                onAuthSuccess = {
+                    showSettingsOverlay = false
+                },
+                onSignOut = {
+                    signOutUser(credentialManager, scope)
+                    showSettingsOverlay = false
+                },
+                onOpenLoginSheet = {
+                    showSettingsOverlay = false
+                    showTikTokLoginSheet = true
+                },
+            )
+        }
+
+        // Full-screen Current Stream Products Panel (opened from Shopping Bag icon on live feed)
+        if (showRightProductsOverlay) {
+            RightProductsPanel(
+                stream = selectedStream,
+                products = activeProducts,
+                favoriteIds = favoriteIds,
+                onToggleFavorite = toggleFavoriteProduct,
+                onBackToLive = { showRightProductsOverlay = false },
+                onOrderProduct = { product, color, size ->
+                    showRightProductsOverlay = false
+                    checkoutTarget = CheckoutTarget(selectedStream, product, color, size)
+                },
+                onShareProduct = { product ->
+                    shareProductTarget = selectedStream to product
+                },
+                onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+            )
         }
 
         // Full-screen Moroccan Zellij splash overlay on app launch
@@ -434,6 +713,75 @@ fun LiveCommerceRootScreen(
             onSkip = { showZellijSplash = false },
         )
     }
+
+    // TikTok Contextual Camera & Microphone Permission Overlay (Screenshot 021458)
+    if (showPermissionPromptDialog) {
+        TikTokPermissionDialog(
+            hasCameraPermission = hasCameraPerm,
+            hasAudioPermission = hasAudioPerm,
+            onRequestPermissions = {
+                requestCameraMicPermissions()
+                showPermissionPromptDialog = false
+            },
+            onDismiss = {
+                pendingCreateAfterPermission = false
+                showPermissionPromptDialog = false
+            },
+        )
+    }
+
+    // TikTok Login Sheet (REAL Google Sign-In via Credential Manager)
+    if (showTikTokLoginSheet) {
+        TikTokLoginBottomSheet(
+            onDismiss = { showTikTokLoginSheet = false },
+            onSignedInSuccess = {
+                showTikTokLoginSheet = false
+                onRequestMerchantWizardOnAuth()
+            },
+        )
+    }
+
+    // TikTok Onboarding Step 1: Birthday Wheel Picker (Screenshot 021336)
+    if (showBirthdayOnboarding) {
+        TikTokBirthdayDialog(
+            initialDay = onboardingData.birthDay,
+            initialMonth = onboardingData.birthMonth,
+            initialYear = onboardingData.birthYear,
+            onBack = { showBirthdayOnboarding = false },
+            onContinue = { d, m, y ->
+                LocalAppStore.saveBirthday(context, d, m, y)
+                onboardingData = LocalAppStore.loadOnboardingData(context)
+                showBirthdayOnboarding = false
+                showNicknameOnboarding = true
+            },
+        )
+    }
+
+    // TikTok Onboarding Step 2: Create Nickname (Screenshot 021352) -> then KYC Wizard if merchant incomplete
+    if (showNicknameOnboarding) {
+        TikTokNicknameDialog(
+            initialNickname = displayProfileName,
+            onSkip = {
+                LocalAppStore.saveNicknameAndComplete(context, displayProfileName, viewModel.currentUserEmail)
+                onboardingData = LocalAppStore.loadOnboardingData(context)
+                showNicknameOnboarding = false
+                val verified = sellerKyc != null && sellerKyc!!.fullName.length >= 4 && sellerKyc!!.hasSelfieCapture && sellerKyc!!.phoneConfirmed
+                if (!verified) {
+                    kycMandatoryNotice = true
+                    showKycSheet = true
+                }
+            },
+            onContinue = { nick ->
+                LocalAppStore.saveNicknameAndComplete(context, nick, viewModel.currentUserEmail)
+                onboardingData = LocalAppStore.loadOnboardingData(context)
+                showNicknameOnboarding = false
+                val verified = sellerKyc != null && sellerKyc!!.fullName.length >= 4 && sellerKyc!!.hasSelfieCapture && sellerKyc!!.phoneConfirmed
+                if (!verified) {
+                    kycMandatoryNotice = true
+                    showKycSheet = true
+                }
+            },
+        )
     }
 
     checkoutTarget?.let { target ->
@@ -548,6 +896,7 @@ fun LiveCommerceRootScreen(
     if (showSellerStudioSheet) {
         SellerStudioBottomSheet(
             myStreams = myStreams,
+            myProducts = myOwnedProducts,
             defaultCurrency = userProfile?.preferredCurrency ?: "MAD",
             defaultDeliveryInCity = userProfile?.deliveryInCity ?: true,
             isBusy = isBusy,
@@ -567,7 +916,10 @@ fun LiveCommerceRootScreen(
                     activeBroadcasterStream = null
                 }
             },
-            onAddProduct = { streamId, name, desc, cat, price, cur, stock, colors, sizes, deliv ->
+            onAddProduct = { streamId, name, desc, cat, price, cur, stock, colors, sizes, deliv, imgUrl, localImgPath ->
+                if (!localImgPath.isNullOrBlank()) {
+                    LocalAppStore.bindLocalImageToProduct(context, "", streamId, name, localImgPath)
+                }
                 viewModel.addProductToStream(
                     streamId = streamId,
                     name = name,
@@ -579,7 +931,19 @@ fun LiveCommerceRootScreen(
                     colors = colors,
                     sizes = sizes,
                     deliveryInCity = deliv,
+                    imageUrl = imgUrl,
+                    onCreated = { productId ->
+                        if (!localImgPath.isNullOrBlank()) {
+                            LocalAppStore.bindLocalImageToProduct(context, productId, streamId, name, localImgPath)
+                        }
+                    },
                 )
+            },
+            onUpdateProductQuick = { streamId, productId, price, stock ->
+                viewModel.updateProductQuick(streamId, productId, price, stock)
+            },
+            onDeleteProduct = { streamId, productId ->
+                viewModel.deleteProductFromStream(streamId, productId)
             },
         )
     }
@@ -630,6 +994,20 @@ fun LiveCommerceRootScreen(
         )
     }
 
+    shareProductTarget?.let { (streamToShare, productToShare) ->
+        ShareProductBottomSheet(
+            stream = streamToShare,
+            product = productToShare,
+            friends = friends,
+            isSignedIn = viewModel.isSignedIn,
+            onDismiss = { shareProductTarget = null },
+            onSendToFriends = { selectedFriends, _ ->
+                viewModel.shareProductToFriends(streamToShare, productToShare, selectedFriends)
+            },
+            onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+        )
+    }
+
     if (showRatingsSheet) {
         SellerRatingsBottomSheet(
             stream = selectedStream,
@@ -666,15 +1044,20 @@ fun LiveCommerceRootScreen(
 @Composable
 private fun VerticalLiveFeedPane(
     streams: List<LiveStream>,
+    initialStreamId: String = "",
     currentUserId: String,
     friendIds: Set<String>,
+    likedStreamIds: Set<String>,
     activeProducts: List<Product>,
     activeMessages: List<ChatMessage>,
     localLikes: Map<String, Long>,
+    homeTopTab: HomeTopFeedTab,
+    onSelectTopTab: (HomeTopFeedTab) -> Unit,
     distanceLabelFor: (LiveStream) -> String?,
     onActiveStreamChanged: (LiveStream) -> Unit,
     onOpenLeftSettings: () -> Unit,
     onOpenRightProducts: () -> Unit,
+    onSwitchToProductsFeed: () -> Unit,
     onOpenRatings: (LiveStream) -> Unit,
     onShareStream: (LiveStream) -> Unit,
     onOpenGoLive: () -> Unit,
@@ -684,7 +1067,20 @@ private fun VerticalLiveFeedPane(
     onSendChat: (LiveStream, String) -> Unit,
     onNotify: (String) -> Unit,
 ) {
-    val verticalPagerState = rememberPagerState(initialPage = 0, pageCount = { streams.size })
+    val startIndex = remember(streams, initialStreamId) {
+        if (initialStreamId.isBlank()) 0
+        else streams.indexOfFirst { it.id == initialStreamId }.coerceAtLeast(0)
+    }
+    val verticalPagerState = rememberPagerState(initialPage = startIndex, pageCount = { streams.size })
+
+    LaunchedEffect(initialStreamId, streams) {
+        if (initialStreamId.isNotBlank()) {
+            val targetIdx = streams.indexOfFirst { it.id == initialStreamId }
+            if (targetIdx >= 0 && targetIdx != verticalPagerState.currentPage) {
+                verticalPagerState.scrollToPage(targetIdx)
+            }
+        }
+    }
 
     LaunchedEffect(verticalPagerState, streams) {
         snapshotFlow { verticalPagerState.currentPage }.collect { idx ->
@@ -692,32 +1088,46 @@ private fun VerticalLiveFeedPane(
         }
     }
 
-    VerticalPager(
-        state = verticalPagerState,
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("vertical_live_pager"),
-    ) { page ->
-        val stream = streams[page]
-        LiveStreamFullScreenCard(
-            stream = stream,
-            isOwner = stream.sellerId == currentUserId && !stream.previewOnly,
-            isFriend = stream.sellerId in friendIds,
-            distanceLabel = distanceLabelFor(stream),
-            featuredProduct = activeProducts.firstOrNull(),
-            productCount = activeProducts.size,
-            chatMessages = activeMessages,
-            likeCount = localLikes[stream.id] ?: stream.likeCount,
-            onOpenLeftSettings = onOpenLeftSettings,
-            onOpenRightProducts = onOpenRightProducts,
-            onOpenRatings = { onOpenRatings(stream) },
-            onShareStream = { onShareStream(stream) },
-            onOpenGoLive = onOpenGoLive,
-            onAddOrRemoveFriend = { onAddOrRemoveFriend(stream) },
-            onOpenBroadcasterCamera = { onOpenBroadcasterCamera(stream) },
-            onLike = { onLike(stream) },
-            onSendChat = { text -> onSendChat(stream, text) },
-            onNotify = onNotify,
+    Box(modifier = Modifier.fillMaxSize()) {
+        VerticalPager(
+            state = verticalPagerState,
+            beyondViewportPageCount = 1,
+            key = { page -> streams.getOrNull(page)?.id ?: page },
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("vertical_live_pager"),
+        ) { page ->
+            val stream = streams[page]
+            LiveStreamFullScreenCard(
+                stream = stream,
+                isOwner = stream.sellerId == currentUserId && !stream.previewOnly,
+                isFriend = stream.sellerId in friendIds,
+                isLiked = stream.id in likedStreamIds,
+                showSwipeHint = page == 0,
+                distanceLabel = distanceLabelFor(stream),
+                featuredProduct = activeProducts.firstOrNull(),
+                productCount = activeProducts.size,
+                chatMessages = activeMessages,
+                likeCount = localLikes[stream.id] ?: stream.likeCount,
+                onOpenRightProducts = onOpenRightProducts,
+                onOpenRatings = { onOpenRatings(stream) },
+                onShareStream = { onShareStream(stream) },
+                onAddOrRemoveFriend = { onAddOrRemoveFriend(stream) },
+                onOpenBroadcasterCamera = { onOpenBroadcasterCamera(stream) },
+                onLike = { onLike(stream) },
+                onSendChat = { text -> onSendChat(stream, text) },
+                onNotify = onNotify,
+            )
+        }
+
+        // Exact TikTok Top Bar floating cleanly over the full-bleed stream
+        TikTokHomeTopTabsBar(
+            selectedTab = homeTopTab,
+            isLightTheme = false,
+            onSelectTab = onSelectTopTab,
+            onSearchClick = onSwitchToProductsFeed,
+            onLiveTvClick = onOpenGoLive,
+            modifier = Modifier.align(Alignment.TopCenter),
         )
     }
 }
@@ -727,16 +1137,16 @@ private fun LiveStreamFullScreenCard(
     stream: LiveStream,
     isOwner: Boolean,
     isFriend: Boolean,
+    isLiked: Boolean,
+    showSwipeHint: Boolean,
     distanceLabel: String?,
     featuredProduct: Product?,
     productCount: Int,
     chatMessages: List<ChatMessage>,
     likeCount: Long,
-    onOpenLeftSettings: () -> Unit,
     onOpenRightProducts: () -> Unit,
     onOpenRatings: () -> Unit,
     onShareStream: () -> Unit,
-    onOpenGoLive: () -> Unit,
     onAddOrRemoveFriend: () -> Unit,
     onOpenBroadcasterCamera: () -> Unit,
     onLike: () -> Unit,
@@ -747,7 +1157,9 @@ private fun LiveStreamFullScreenCard(
     val appLanguage = LocalAppLanguage.current
     val s = LocalAppStrings.current
     var chatDraft by remember(stream.id) { mutableStateOf("") }
+    var showChatComposer by remember(stream.id) { mutableStateOf(false) }
     var showHeartBurst by remember { mutableStateOf(false) }
+    var isSaved by remember(stream.id) { mutableStateOf(false) }
 
     LaunchedEffect(showHeartBurst) {
         if (showHeartBurst) {
@@ -776,18 +1188,18 @@ private fun LiveStreamFullScreenCard(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Cinematic dark vignette gradients for crisp text contrast
+        // Subtle TikTok-style top & bottom gradients so white labels & action rail stay razor-sharp
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0.0f to ObsidianBg.copy(alpha = 0.72f),
-                            0.22f to Color.Transparent,
-                            0.52f to ObsidianBg.copy(alpha = 0.15f),
-                            0.80f to ObsidianBg.copy(alpha = 0.80f),
-                            1.0f to ObsidianBg.copy(alpha = 0.96f),
+                            0.0f to Color.Black.copy(alpha = 0.50f),
+                            0.18f to Color.Transparent,
+                            0.56f to Color.Transparent,
+                            0.84f to Color.Black.copy(alpha = 0.62f),
+                            1.0f to Color.Black.copy(alpha = 0.88f),
                         )
                     )
                 ),
@@ -803,269 +1215,104 @@ private fun LiveStreamFullScreenCard(
             Icon(
                 imageVector = Icons.Filled.Favorite,
                 contentDescription = null,
-                tint = CoralPrimary,
+                tint = TikTokPink,
                 modifier = Modifier.size(110.dp),
             )
         }
 
-        // Top Bar — KEEP in LTR positions so LEFT icon opens Left Panel and RIGHT icon opens Right Products!
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        // Subtle TikTok swipe-up hint matching Screenshot 020834 ("مرر للأعلى للمزيد")
+        if (showSwipeHint && !showChatComposer) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                    .align(Alignment.TopCenter),
+                    .align(Alignment.Center)
+                    .padding(top = 60.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    // LEFT edge: App Settings (Glass pill)
-                    Surface(
-                        color = ObsidianBg.copy(alpha = 0.44f),
-                        shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(1.dp, glassBorderBrush(GoldAccent)),
-                        modifier = Modifier
-                            .clickable(onClick = onOpenLeftSettings)
-                            .testTag("edge_open_left_settings_button"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Settings,
-                                contentDescription = s.settingsTitle,
-                                tint = GoldAccent,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = s.settingsTitle,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextPrimary,
-                            )
-                        }
-                    }
-
-                    // CENTER: Moroccan flag + LIVE pill + viewer count
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        MoroccanFlagView(modifier = Modifier.size(width = 22.dp, height = 15.dp))
-                        LivePulseBadge(previewOnly = stream.previewOnly)
-                        Surface(
-                            color = ObsidianBg.copy(alpha = 0.65f),
-                            shape = RoundedCornerShape(999.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.RemoveRedEye,
-                                    contentDescription = "عدد المشاهدين",
-                                    tint = TextPrimary,
-                                    modifier = Modifier.size(13.dp),
-                                )
-                                Text(
-                                    text = "${stream.viewerCount}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextPrimary,
-                                )
-                            }
-                        }
-                    }
-
-                    // RIGHT edge: Stream Products (Swipe Right -> Left)
-                    Surface(
-                        color = CoralPrimary.copy(alpha = 0.90f),
-                        shape = RoundedCornerShape(999.dp),
-                        modifier = Modifier
-                            .clickable(onClick = onOpenRightProducts)
-                            .testTag("edge_open_right_products_button"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Text(
-                                text = "${s.productsLabel} ($productCount)",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextPrimary,
-                            )
-                            Icon(
-                                imageVector = Icons.Filled.ShoppingBag,
-                                contentDescription = s.productsLabel,
-                                tint = TextPrimary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-
-                // Compact glass gesture cue pill
-                Surface(
-                    color = ObsidianBg.copy(alpha = 0.38f),
-                    shape = RoundedCornerShape(999.dp),
-                    border = BorderStroke(1.dp, glassBorderBrush()),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.SwipeVertical,
-                            contentDescription = null,
-                            tint = GoldAccent,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Text(
-                            text = s.gestureCue,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextPrimary.copy(alpha = 0.92f),
-                        )
-                    }
-                }
+                Icon(
+                    imageVector = Icons.Filled.SwipeVertical,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.72f),
+                    modifier = Modifier.size(26.dp),
+                )
+                Text(
+                    text = "مرر للأعلى للمزيد",
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
 
-        // Bottom Content Area (Dynamic RTL / LTR based on chosen language)
+        // Bottom TikTok Overlay: Left Action Rail + Right Caption (RTL layout matching Screenshot 020834!)
         CompositionLocalProvider(LocalLayoutDirection provides appLanguage.layoutDirection) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
                     .imePadding()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    // Main Info + Chat overlay
+                    // Seller Info + Live Description + Hashtags + Pinned Product Pill
                     Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        // Latest live chat messages
-                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            chatMessages.takeLast(3).forEach { msg ->
-                                Surface(
-                                    color = if (msg.sellerMessage) {
-                                        CoralPrimary.copy(alpha = 0.36f)
-                                    } else {
-                                        ObsidianBg.copy(alpha = 0.56f)
-                                    },
-                                    shape = RoundedCornerShape(14.dp),
-                                ) {
-                                    Text(
-                                        text = "${msg.senderName}: ${msg.text}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextPrimary,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    )
+                        // Subtle live chat lines when user opened chat
+                        if (showChatComposer && chatMessages.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                chatMessages.takeLast(3).forEach { msg ->
+                                    Surface(
+                                        color = if (msg.sellerMessage) TikTokPink.copy(alpha = 0.42f) else Color.Black.copy(alpha = 0.48f),
+                                        shape = RoundedCornerShape(10.dp),
+                                    ) {
+                                        Text(
+                                            text = "${msg.senderName}: ${msg.text}",
+                                            color = Color.White,
+                                            fontSize = 12.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
 
-                        // Seller Identity + City + Category
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Box(
+                        // Compact Pinned Product chip (TikTok Shop style)
+                        if (featuredProduct != null) {
+                            Surface(
+                                color = Color.Black.copy(alpha = 0.52f),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.25f)),
                                 modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(CoralPrimary)
-                                    .border(1.5.dp, GoldAccent, CircleShape),
-                                contentAlignment = Alignment.Center,
+                                    .clickable(onClick = onOpenRightProducts)
+                                    .testTag("pinned_product_card"),
                             ) {
-                                Text(
-                                    text = stream.sellerName.take(1),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = TextPrimary,
-                                )
-                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        text = stream.sellerName,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (stream.sellerVerified) {
-                                        VerifiedSellerBadge()
-                                    }
-                                    if (!isOwner) {
-                                        Surface(
-                                            color = if (isFriend) EmeraldVerified.copy(alpha = 0.25f) else CoralPrimary.copy(alpha = 0.85f),
-                                            shape = RoundedCornerShape(999.dp),
-                                            border = BorderStroke(
-                                                1.dp,
-                                                if (isFriend) EmeraldVerified else CoralPrimary,
-                                            ),
-                                            modifier = Modifier
-                                                .minimumInteractiveComponentSize()
-                                                .clickable(onClick = onAddOrRemoveFriend)
-                                                .testTag("add_friend_button_${stream.id}"),
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (isFriend) Icons.Filled.Check else Icons.Filled.PersonAdd,
-                                                    contentDescription = if (isFriend) s.friendLabel else s.addFriendLabel,
-                                                    tint = if (isFriend) EmeraldVerified else TextPrimary,
-                                                    modifier = Modifier.size(12.dp),
-                                                )
-                                                Text(
-                                                    text = if (isFriend) s.friendLabel else s.addFriendLabel,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = TextPrimary,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.LocationOn,
-                                        contentDescription = null,
-                                        tint = GoldAccent,
-                                        modifier = Modifier.size(13.dp),
+                                        imageVector = Icons.Filled.ShoppingBag,
+                                        contentDescription = "المنتجات",
+                                        tint = TikTokCyan,
+                                        modifier = Modifier.size(16.dp),
                                     )
                                     Text(
-                                        text = buildString {
-                                            append("${stream.sellerCity} • ${stream.category}")
-                                            if (!distanceLabel.isNullOrBlank()) append(" • $distanceLabel")
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TextSecondary,
+                                        text = "${featuredProduct.name} • ${featuredProduct.price.toInt()} ${AppCatalog.currencySymbol(featuredProduct.currency)}",
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -1073,10 +1320,45 @@ private fun LiveStreamFullScreenCard(
                             }
                         }
 
+                        // Seller Handle + Verified + LIVE status
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = stream.sellerName,
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (stream.sellerVerified) {
+                                VerifiedSellerBadge()
+                            }
+                            if (!stream.previewOnly) {
+                                Surface(color = TikTokPink, shape = RoundedCornerShape(4.dp)) {
+                                    Text(
+                                        text = "مباشر",
+                                        color = Color.White,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        // Title & Hashtags matching TikTok caption style
                         Text(
-                            text = stream.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = TextPrimary,
+                            text = buildString {
+                                append(stream.title)
+                                append("  #${stream.category.replace(" ", "_")}  #${stream.sellerCity.replace(" ", "_")}")
+                                if (!distanceLabel.isNullOrBlank()) append("  • $distanceLabel")
+                            },
+                            color = Color.White.copy(alpha = 0.94f),
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1094,198 +1376,178 @@ private fun LiveStreamFullScreenCard(
                                 )
                                 Text(
                                     text = "توصيل سريع داخل ${stream.sellerCity} (${stream.deliveryFeeMad.toInt()} ${AppCatalog.currencySymbol(stream.currency)})",
-                                    style = MaterialTheme.typography.labelSmall,
                                     color = EmeraldVerified,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                             }
                         }
                     }
 
-                    // TikTok-style side action rail
+                    // Exact TikTok Vertical Action Rail (Left side in RTL matching Screenshot 020834!)
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(bottom = 2.dp),
                     ) {
+                        // Avatar with Pink "+" Follow/Friend Badge
+                        Box(
+                            modifier = Modifier
+                                .size(width = 50.dp, height = 58.dp)
+                                .clickable(onClick = onAddOrRemoveFriend)
+                                .testTag("add_friend_button_${stream.id}"),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            Image(
+                                painter = painterResource(coverDrawableFor(stream.coverKey)),
+                                contentDescription = stream.sellerName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .border(1.5.dp, Color.White, CircleShape),
+                            )
+                            if (!isOwner) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isFriend) EmeraldVerified else TikTokPink),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = if (isFriend) Icons.Filled.Check else Icons.Filled.Add,
+                                        contentDescription = if (isFriend) "صديق" else "متابعة",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        // Heart (Like)
                         RailActionButton(
                             icon = Icons.Filled.Favorite,
-                            tint = CoralPrimary,
+                            tint = if (isLiked) TikTokPink else Color.White,
                             label = "$likeCount",
                             onClick = onLike,
                             testTag = "live_like_button",
                         )
+
+                        // Comment Bubble (opens live chat composer)
                         RailActionButton(
-                            icon = Icons.Filled.ShoppingBag,
-                            tint = GoldAccent,
-                            label = s.productsLabel,
-                            onClick = onOpenRightProducts,
-                            testTag = "live_rail_products_button",
+                            icon = Icons.Filled.ChatBubble,
+                            tint = Color.White,
+                            label = "${chatMessages.size}",
+                            onClick = { showChatComposer = !showChatComposer },
+                            testTag = "live_rail_chat_toggle",
                         )
+
+                        // Bookmark / Save Stream
                         RailActionButton(
-                            icon = Icons.Filled.Star,
-                            tint = GoldAccent,
-                            label = s.ratingsLabel,
-                            onClick = onOpenRatings,
-                            testTag = "live_rail_ratings_button",
+                            icon = Icons.Filled.Bookmark,
+                            tint = if (isSaved) GoldAccent else Color.White,
+                            label = if (productCount > 0) "$productCount" else "حفظ",
+                            onClick = {
+                                isSaved = !isSaved
+                                onNotify(if (isSaved) "تم حفظ البث في مفضلتك." else "تمت إزالة الحفظ.")
+                            },
+                            testTag = "live_rail_bookmark_button",
                         )
+
+                        // Share Arrow
                         RailActionButton(
                             icon = Icons.Filled.Share,
-                            tint = TextPrimary,
+                            tint = Color.White,
                             label = s.shareLabel,
                             onClick = onShareStream,
                             testTag = "live_rail_share_button",
                         )
-                        RailActionButton(
-                            icon = Icons.Filled.Chat,
-                            tint = WhatsAppGreen,
-                            label = s.whatsappLabel,
-                            onClick = {
-                                if (stream.whatsappNumber.isBlank()) {
-                                    onNotify("استخدم الدردشة المباشرة أو أضف رقمك من الإعدادات عند فتح بثك الخاص.")
-                                } else {
-                                    SecurityUtils.openWhatsApp(
-                                        context,
-                                        stream.whatsappNumber,
-                                        "مرحباً، أشاهد بثك المباشر: ${stream.title}",
-                                    )
-                                }
-                            },
-                            testTag = "live_rail_whatsapp_button",
-                        )
+
                         if (isOwner) {
                             RailActionButton(
                                 icon = Icons.Filled.Videocam,
                                 tint = EmeraldVerified,
-                                label = s.myCameraLabel,
+                                label = "كاميرتي",
                                 onClick = onOpenBroadcasterCamera,
                                 testTag = "live_rail_my_camera_button",
                             )
                         }
-                        RailActionButton(
-                            icon = Icons.Filled.AddCircle,
-                            tint = TextPrimary,
-                            label = s.newLiveLabel,
-                            onClick = onOpenGoLive,
-                            testTag = "live_rail_go_live_button",
-                        )
-                    }
-                }
 
-                // Pinned Featured Product Card (Frosted Glass)
-                if (featuredProduct != null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .glassPanel(shape = RoundedCornerShape(18.dp), accent = GoldAccent, topAlpha = 0.62f, bottomAlpha = 0.44f)
-                            .clickable(onClick = onOpenRightProducts)
-                            .testTag("pinned_product_card"),
-                    ) {
-                        Row(
+                        // Bottom spinning/rounded Seller Product Disc (opens Stream Products!)
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1E1E22))
+                                .border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                                .clickable(onClick = onOpenRightProducts)
+                                .testTag("live_rail_products_button"),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(CoralPrimary.copy(alpha = 0.2f)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.ShoppingBag,
-                                        contentDescription = null,
-                                        tint = CoralPrimary,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                Column {
-                                    Text(
-                                        text = featuredProduct.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = "${featuredProduct.price.toInt()} ${AppCatalog.currencySymbol(featuredProduct.currency)} • ${featuredProduct.colors.size} ألوان • ${featuredProduct.sizes.size} مقاسات",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = GoldAccent,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                            Surface(
-                                color = CoralPrimary,
-                                shape = RoundedCornerShape(10.dp),
-                            ) {
-                                Text(
-                                    text = s.viewAllLabel,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TextPrimary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Filled.ShoppingBag,
+                                contentDescription = s.productsLabel,
+                                tint = TikTokCyan,
+                                modifier = Modifier.size(22.dp),
+                            )
                         }
                     }
                 }
 
-                // Live Chat Composer
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TextField(
-                        value = chatDraft,
-                        onValueChange = { if (it.length <= 240) chatDraft = it },
-                        placeholder = {
-                            Text(
-                                text = s.chatPlaceholder,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(999.dp),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = ObsidianBg.copy(alpha = 0.78f),
-                            unfocusedContainerColor = ObsidianBg.copy(alpha = 0.68f),
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("live_chat_input"),
-                    )
-                    IconButton(
-                        onClick = {
-                            if (chatDraft.isNotBlank()) {
-                                onSendChat(chatDraft)
-                                chatDraft = ""
-                            }
-                        },
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(CoralPrimary)
-                            .testTag("live_chat_send_button"),
+                // Expandable Live Chat Input Bar (clean TikTok style, only visible when tapped!)
+                AnimatedVisibility(visible = showChatComposer) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "إرسال رسالة",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(20.dp),
+                        TextField(
+                            value = chatDraft,
+                            onValueChange = { if (it.length <= 240) chatDraft = it },
+                            placeholder = {
+                                Text(
+                                    text = s.chatPlaceholder,
+                                    fontSize = 13.sp,
+                                    color = Color.White.copy(alpha = 0.7f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(999.dp),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Black.copy(alpha = 0.78f),
+                                unfocusedContainerColor = Color.Black.copy(alpha = 0.62f),
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("live_chat_input"),
                         )
+                        IconButton(
+                            onClick = {
+                                if (chatDraft.isNotBlank()) {
+                                    onSendChat(chatDraft)
+                                    chatDraft = ""
+                                }
+                            },
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(TikTokPink)
+                                .testTag("live_chat_send_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Send,
+                                contentDescription = "إرسال رسالة",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -1304,27 +1566,23 @@ private fun RailActionButton(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .clickable(onClick = onClick)
             .testTag(testTag),
     ) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .glassPanel(shape = CircleShape, accent = tint, topAlpha = 0.48f, bottomAlpha = 0.30f),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(23.dp),
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(32.dp),
+        )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = TextPrimary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
         )
     }
 }
+

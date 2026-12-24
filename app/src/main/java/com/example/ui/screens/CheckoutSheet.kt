@@ -50,14 +50,16 @@ import com.example.data.model.LiveStream
 import com.example.data.model.PaymentMethodOption
 import com.example.data.model.Product
 import com.example.data.model.UserProfile
-import com.example.ui.theme.CoralPrimary
+import com.example.ui.components.TikTokPrimaryButton
+import com.example.ui.components.tikTokTextFieldColors
 import com.example.ui.theme.EmeraldVerified
-import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.ObsidianCard
-import com.example.ui.theme.ObsidianStroke
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.TikTokDivider
+import com.example.ui.theme.TikTokInk
+import com.example.ui.theme.TikTokInkMuted
+import com.example.ui.theme.TikTokInkSecondary
+import com.example.ui.theme.TikTokInputBg
+import com.example.ui.theme.TikTokPink
+import com.example.ui.theme.TikTokSurfaceWhite
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,7 +107,7 @@ fun CheckoutBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ObsidianSurface,
+        containerColor = TikTokSurfaceWhite,
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Column(
@@ -118,13 +120,13 @@ fun CheckoutBottomSheet(
                 Text(
                     text = "إتمام الطلب داخل التطبيق",
                     style = MaterialTheme.typography.headlineSmall,
-                    color = TextPrimary,
+                    color = TikTokInk,
+                    fontWeight = FontWeight.Bold,
                 )
 
                 Surface(
-                    color = ObsidianCard,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, ObsidianStroke),
+                    color = TikTokInputBg,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -133,17 +135,18 @@ fun CheckoutBottomSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(product.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                            Text(product.name, style = MaterialTheme.typography.titleMedium, color = TikTokInk, fontWeight = FontWeight.Bold)
                             Text(
                                 text = "اللون: $initialColor • المقاس: $initialSize",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary,
+                                color = TikTokInkMuted,
                             )
                         }
                         Text(
                             text = "${product.price.toInt()} $symbol",
                             style = MaterialTheme.typography.titleLarge,
-                            color = GoldAccent,
+                            color = TikTokPink,
+                            fontWeight = FontWeight.ExtraBold,
                         )
                     }
                 }
@@ -154,31 +157,37 @@ fun CheckoutBottomSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("الكمية المطلوبة", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = { if (quantity > 1L) quantity -= 1L },
-                            modifier = Modifier.testTag("checkout_qty_minus"),
-                        ) {
-                            Icon(Icons.Filled.Remove, contentDescription = "إنقاص الكمية", tint = TextPrimary)
-                        }
-                        Text(
-                            text = "$quantity",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                        )
-                        IconButton(
-                            onClick = { if (quantity < product.stockQuantity.coerceAtLeast(1L)) quantity += 1L },
-                            modifier = Modifier.testTag("checkout_qty_plus"),
-                        ) {
-                            Icon(Icons.Filled.Add, contentDescription = "زيادة الكمية", tint = CoralPrimary)
+                    Text("الكمية المطلوبة", style = MaterialTheme.typography.titleSmall, color = TikTokInk, fontWeight = FontWeight.SemiBold)
+                    Surface(
+                        color = TikTokInputBg,
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { if (quantity > 1L) quantity -= 1L },
+                                modifier = Modifier.testTag("checkout_qty_minus"),
+                            ) {
+                                Icon(Icons.Filled.Remove, contentDescription = "إنقاص الكمية", tint = TikTokInk)
+                            }
+                            Text(
+                                text = "$quantity",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TikTokInk,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                            )
+                            IconButton(
+                                onClick = { if (quantity < product.stockQuantity.coerceAtLeast(1L)) quantity += 1L },
+                                modifier = Modifier.testTag("checkout_qty_plus"),
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = "زيادة الكمية", tint = TikTokPink)
+                            }
                         }
                     }
                 }
 
                 // Delivery mode
-                Text("طريقة التوصيل", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                Text("طريقة التوصيل", style = MaterialTheme.typography.titleSmall, color = TikTokInk, fontWeight = FontWeight.SemiBold)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -186,32 +195,42 @@ fun CheckoutBottomSheet(
                     DeliveryModeOption.entries.forEach { mode ->
                         val active = deliveryMode == mode.code
                         Surface(
-                            color = if (active) EmeraldVerified.copy(alpha = 0.2f) else ObsidianCard,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, if (active) EmeraldVerified else ObsidianStroke),
+                            color = if (active) TikTokPink else TikTokInputBg,
+                            shape = RoundedCornerShape(10.dp),
+                            border = if (active) null else BorderStroke(0.8.dp, TikTokDivider),
                             modifier = Modifier
                                 .weight(1f)
+                                .height(48.dp)
                                 .clickable { deliveryMode = mode.code },
                         ) {
-                            Text(
-                                text = mode.labelAr,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (active) EmeraldVerified else TextPrimary,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp),
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    text = mode.labelAr,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (active) androidx.compose.ui.graphics.Color.White else TikTokInk,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                )
+                            }
                         }
                     }
                 }
 
                 // Payment methods (all methods supported)
-                Text("طريقة الدفع", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                Text("طريقة الدفع", style = MaterialTheme.typography.titleSmall, color = TikTokInk, fontWeight = FontWeight.SemiBold)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PaymentMethodOption.entries.forEach { option ->
                         val active = paymentMethod == option.code
                         Surface(
-                            color = if (active) CoralPrimary.copy(alpha = 0.16f) else ObsidianCard,
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, if (active) CoralPrimary else ObsidianStroke),
+                            color = if (active) TikTokPink.copy(alpha = 0.08f) else TikTokInputBg,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(
+                                width = if (active) 1.5.dp else 0.8.dp,
+                                color = if (active) TikTokPink else TikTokDivider,
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { paymentMethod = option.code }
@@ -223,14 +242,14 @@ fun CheckoutBottomSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(option.labelAr, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-                                    Text(option.subtitleAr, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                    Text(option.labelAr, style = MaterialTheme.typography.titleSmall, color = TikTokInk, fontWeight = FontWeight.SemiBold)
+                                    Text(option.subtitleAr, style = MaterialTheme.typography.bodySmall, color = TikTokInkMuted)
                                 }
                                 if (active) {
                                     Icon(
                                         imageVector = Icons.Filled.CheckCircle,
                                         contentDescription = "مختار",
-                                        tint = CoralPrimary,
+                                        tint = TikTokPink,
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
@@ -244,6 +263,8 @@ fun CheckoutBottomSheet(
                     onValueChange = { if (it.length <= 60) buyerCity = it },
                     label = { Text("المدينة") },
                     singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = tikTokTextFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -251,6 +272,8 @@ fun CheckoutBottomSheet(
                     onValueChange = { if (it.length <= 200) buyerAddress = it },
                     label = { Text("العنوان أو الحي") },
                     singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = tikTokTextFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("checkout_address_input"),
@@ -260,6 +283,8 @@ fun CheckoutBottomSheet(
                     onValueChange = { if (it.length <= 24) buyerPhone = it },
                     label = { Text("رقم الهاتف / واتساب للتأكيد") },
                     singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = tikTokTextFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("checkout_phone_input"),
@@ -267,8 +292,8 @@ fun CheckoutBottomSheet(
 
                 // Summary
                 Surface(
-                    color = ObsidianCard,
-                    shape = RoundedCornerShape(16.dp),
+                    color = TikTokInputBg,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -276,22 +301,27 @@ fun CheckoutBottomSheet(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("ثمن التوصيل", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                            Text("${deliveryFee.toInt()} $symbol", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                            Text("ثمن التوصيل", style = MaterialTheme.typography.bodySmall, color = TikTokInkSecondary)
+                            Text("${deliveryFee.toInt()} $symbol", style = MaterialTheme.typography.bodySmall, color = TikTokInk, fontWeight = FontWeight.Medium)
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("الإجمالي النهائي", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                            Text("الإجمالي النهائي", style = MaterialTheme.typography.titleMedium, color = TikTokInk, fontWeight = FontWeight.Bold)
                             Text(
                                 "${totalPrice.toInt()} $symbol",
                                 style = MaterialTheme.typography.titleLarge,
-                                color = CoralPrimary,
-                                fontWeight = FontWeight.Bold,
+                                color = TikTokPink,
+                                fontWeight = FontWeight.ExtraBold,
                             )
                         }
                     }
                 }
 
-                Button(
+                TikTokPrimaryButton(
+                    text = "تأكيد الطلب (${totalPrice.toInt()} $symbol)",
+                    icon = Icons.Filled.ShoppingCartCheckout,
+                    enabled = buyerCity.trim().length >= 2 && buyerAddress.trim().length >= 4 && buyerPhone.trim().length >= 6,
+                    isBusy = isBusy,
+                    height = 52.dp,
                     onClick = {
                         onSubmitOrder(
                             initialColor,
@@ -305,18 +335,9 @@ fun CheckoutBottomSheet(
                             buyerPhone,
                         )
                     },
-                    enabled = !isBusy && buyerCity.trim().length >= 2 && buyerAddress.trim().length >= 4 && buyerPhone.trim().length >= 6,
-                    colors = ButtonDefaults.buttonColors(containerColor = CoralPrimary),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .testTag("confirm_order_button"),
-                ) {
-                    Icon(Icons.Filled.ShoppingCartCheckout, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("تأكيد الطلب (${totalPrice.toInt()} $symbol)", style = MaterialTheme.typography.labelLarge)
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "confirm_order_button",
+                )
 
                 Spacer(modifier = Modifier.height(16.dp))
             }

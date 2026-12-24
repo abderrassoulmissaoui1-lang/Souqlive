@@ -451,7 +451,7 @@ class SouqLiveRepository(
         return try {
             val uid = requireUserId()
             val cleanTitle = title.trim().take(100).ifBlank { "بث مباشر محفوظ" }
-            val cleanSeller = sellerName.trim().take(60).ifBlank { "متجر سوق لايف" }
+            val cleanSeller = sellerName.trim().take(60).ifBlank { "متجر MissLive" }
             val cleanCity = sellerCity.trim().take(60).ifBlank { "المغرب" }
             val cleanCat = category.trim().take(50).ifBlank { "عام" }
             val safeClips = clipSummaries.map { it.trim().take(120) }.filter { it.isNotEmpty() }.take(20)
@@ -692,7 +692,7 @@ class SouqLiveRepository(
         sizes: List<String>,
         deliveryInCity: Boolean,
         imageUrl: String = "",
-    ): Result<Unit> {
+    ): Result<String> {
         var path = "live_streams/$streamId/products"
         return try {
             val uid = requireUserId()
@@ -726,11 +726,45 @@ class SouqLiveRepository(
                 "updatedAt" to FieldValue.serverTimestamp(),
             )
             docRef.set(payload).await()
-            Result.success(Unit)
+            Result.success(docRef.id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateProductQuick(
+        streamId: String,
+        productId: String,
+        price: Double,
+        stockQuantity: Long,
+        imageUrl: String? = null,
+    ): Result<Unit> {
+        val path = "live_streams/$streamId/products/$productId"
+        return try {
+            requireUserId()
+            require(isValidId(streamId) && isValidId(productId))
+            require(price > 0.0 && price <= 1000000.0) { "أدخل ثمناً صحيحاً أكبر من 0." }
+            require(stockQuantity in 0L..100000L) { "الكمية غير صالحة." }
+            val updateMap = mutableMapOf<String, Any>(
+                "price" to price,
+                "stockQuantity" to stockQuantity,
+                "updatedAt" to FieldValue.serverTimestamp(),
+            )
+            if (imageUrl != null) {
+                updateMap["imageUrl"] = SecurityUtils.sanitizeHttpsUrl(imageUrl)
+            }
+            db.collection("live_streams").document(streamId)
+                .collection("products").document(productId)
+                .update(updateMap)
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }

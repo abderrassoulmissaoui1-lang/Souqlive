@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "SouqLive"
+rootProject.name = "MissLive"
 
 include(":app")

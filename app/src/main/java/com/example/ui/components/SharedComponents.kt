@@ -32,7 +32,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.model.Product
+import com.example.data.storage.LocalAppStore
 import com.example.ui.theme.CoralPrimary
 import com.example.ui.theme.EmeraldVerified
 import com.example.ui.theme.GoldAccent
@@ -46,6 +53,44 @@ fun coverDrawableFor(coverKey: String): Int = when (coverKey) {
     "beauty" -> R.drawable.img_live_beauty
     "tech" -> R.drawable.img_live_tech
     else -> R.drawable.img_live_fashion
+}
+
+fun categoryCoverKey(category: String): String = when {
+    category.contains("أحذية") || category.contains("إكسسوار") -> "sneakers"
+    category.contains("تجميل") || category.contains("عطور") -> "beauty"
+    category.contains("إلكترون") -> "tech"
+    else -> "fashion"
+}
+
+@Composable
+fun ProductImageView(
+    product: Product,
+    modifier: Modifier = Modifier,
+    fallbackCoverKey: String? = null,
+    contentScale: ContentScale = ContentScale.Crop,
+) {
+    val context = LocalContext.current
+    val model = androidx.compose.runtime.remember(product.id, product.imageUrl, product.name) {
+        LocalAppStore.resolveProductImageModel(context, product)
+    }
+    val fallbackRes = coverDrawableFor(fallbackCoverKey ?: categoryCoverKey(product.category))
+    if (model != null) {
+        AsyncImage(
+            model = model,
+            contentDescription = product.name,
+            contentScale = contentScale,
+            error = painterResource(id = fallbackRes),
+            placeholder = painterResource(id = fallbackRes),
+            modifier = modifier,
+        )
+    } else {
+        Image(
+            painter = painterResource(id = fallbackRes),
+            contentDescription = product.name,
+            contentScale = contentScale,
+            modifier = modifier,
+        )
+    }
 }
 
 fun swatchColorFor(colorName: String): Color = when (colorName.trim()) {
@@ -95,6 +140,61 @@ fun LivePulseBadge(previewOnly: Boolean = false, modifier: Modifier = Modifier) 
                 style = MaterialTheme.typography.labelMedium,
                 color = if (previewOnly) ObsidianBg else TextPrimary,
             )
+        }
+    }
+}
+
+/**
+ * High-visibility pulsing LIVE badge overlaid on product photos when the owner is live.
+ * Tapping jumps directly into that seller's live broadcast.
+ */
+@Composable
+fun ClickableLiveNowBadge(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "مباشر",
+) {
+    val transition = rememberInfiniteTransition(label = "product_live_pulse")
+    val pulseAlpha by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.28f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 680),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "product_pulse_alpha",
+    )
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            color = Color(0xFFD90429).copy(alpha = 0.94f),
+            shape = RoundedCornerShape(999.dp),
+            border = androidx.compose.foundation.BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.85f)),
+            shadowElevation = 6.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .alpha(pulseAlpha)
+                        .clip(CircleShape)
+                        .background(Color.White),
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                )
+            }
         }
     }
 }

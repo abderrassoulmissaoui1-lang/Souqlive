@@ -19,3 +19,16 @@ val TextPrimary = Color(0xFFF7F8FC)
 val TextSecondary = Color(0xFFA7ACC0)
 val TextMuted = Color(0xFF72788E)
 val DangerRed = Color(0xFFFF4D67)
+
+// TikTok exact UI palette tokens
+val TikTokPink = Color(0xFFFE2C55)
+val TikTokCyan = Color(0xFF25F4EE)
+val TikTokBgLight = Color(0xFFF5F5F5)
+val TikTokSurfaceWhite = Color(0xFFFFFFFF)
+val TikTokInputBg = Color(0xFFF1F1F2)
+val TikTokInk = Color(0xFF161823)
+val TikTokInkSecondary = Color(0xFF4F515B)
+val TikTokInkMuted = Color(0xFF8A8B91)
+val TikTokDivider = Color(0xFFEBEBED)
+val TikTokDarkBar = Color(0xFF000000)
+

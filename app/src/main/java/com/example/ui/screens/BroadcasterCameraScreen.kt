@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.Manifest
 import android.content.pm.PackageManager
 import android.util.Log
+import android.util.Size
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -10,6 +11,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
@@ -44,6 +47,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.RemoveRedEye
@@ -110,6 +114,17 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.glassBorderBrush
 import com.example.ui.theme.glassPanel
 
+private enum class StreamQuality(
+    val shortLabel: String,
+    val titleAr: String,
+    val targetSize: Size,
+) {
+    LOW_360P("اقتصادي", "اقتصادي (أقل جودة)", Size(480, 360)),
+    MED_480P("متوسط", "متوسط (متوازن)", Size(640, 480)),
+    HD_720P("عالي", "جودة عالية", Size(1280, 720)),
+    FHD_1080P("فائق", "أعلى جودة", Size(1920, 1080)),
+}
+
 private fun formatMmSs(seconds: Long): String {
     val safe = seconds.coerceAtLeast(0L)
     val mins = safe / 60L
@@ -163,6 +178,8 @@ fun BroadcasterCameraScreen(
     var cameraUnavailable by remember { mutableStateOf(false) }
     var activeCamera by remember { mutableStateOf<Camera?>(null) }
     var chatDraft by remember { mutableStateOf("") }
+    var selectedQuality by remember { mutableStateOf(StreamQuality.HD_720P) }
+    var showQualityBar by remember { mutableStateOf(false) }
     var elapsedSeconds by remember(stream.id) { mutableLongStateOf(0L) }
     var lastClipStartSec by remember(stream.id) { mutableLongStateOf(0L) }
     val recordedClips = remember(stream.id) { mutableStateListOf<String>() }
@@ -200,6 +217,7 @@ fun BroadcasterCameraScreen(
                     CameraXLivePreview(
                         lensFacing = lensFacing,
                         torchEnabled = torchEnabled && lensFacing == CameraSelector.LENS_FACING_BACK,
+                        streamQuality = selectedQuality,
                         lifecycleOwner = lifecycleOwner,
                         onCameraBound = { cam -> activeCamera = cam },
                         onCameraError = { err ->
@@ -465,6 +483,61 @@ fun BroadcasterCameraScreen(
                         )
                     }
                 }
+
+                // Expandable Broadcast Quality Selector (Lowest 360p -> Highest 1080p FHD)
+                AnimatedVisibility(visible = showQualityBar && !viewerPreviewMode, enter = fadeIn(), exit = fadeOut()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassPanel(shape = RoundedCornerShape(16.dp), accent = GoldAccent, topAlpha = 0.72f, bottomAlpha = 0.56f)
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        StreamQuality.entries.forEach { q ->
+                            val active = q == selectedQuality
+                            Surface(
+                                color = if (active) GoldAccent else ObsidianBg.copy(alpha = 0.48f),
+                                shape = RoundedCornerShape(12.dp),
+                                border = if (active) BorderStroke(1.dp, GoldAccent) else BorderStroke(1.dp, glassBorderBrush()),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clickable {
+                                        selectedQuality = q
+                                        showQualityBar = false
+                                        onNotify("تم ضبط جودة البث على: ${q.titleAr} (${q.shortLabel})")
+                                    }
+                                    .testTag("stream_quality_${q.name}"),
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(horizontal = 2.dp),
+                                ) {
+                                    Text(
+                                        text = q.shortLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (active) ObsidianBg else TextPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                    )
+                                    Text(
+                                        text = when (q) {
+                                            StreamQuality.LOW_360P -> "أقل"
+                                            StreamQuality.MED_480P -> "متوسط"
+                                            StreamQuality.HD_720P -> "عالي"
+                                            StreamQuality.FHD_1080P -> "أعلى"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (active) ObsidianBg.copy(alpha = 0.85f) else TextSecondary,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             // Right-side Broadcaster Controls (hidden in pure Viewer Preview mode!)
@@ -517,6 +590,14 @@ fun BroadcasterCameraScreen(
                             testTag = "broadcaster_torch_button",
                         )
                     }
+
+                    CameraToolButton(
+                        icon = Icons.Filled.HighQuality,
+                        label = selectedQuality.shortLabel,
+                        tint = if (showQualityBar) EmeraldVerified else GoldAccent,
+                        onClick = { showQualityBar = !showQualityBar },
+                        testTag = "broadcaster_quality_button",
+                    )
 
                     CameraToolButton(
                         icon = if (viewerPreviewMode) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
@@ -692,6 +773,106 @@ fun BroadcasterCameraScreen(
                             )
                         }
                     }
+
+                    // Arabic Camera Quality Mode Strip
+                    Spacer(Modifier.height(2.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        StreamQuality.entries.forEach { q ->
+                            val active = q == selectedQuality && !showQualityBar
+                            Surface(
+                                color = if (active) Color.White else Color.Transparent,
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier
+                                    .clickable {
+                                        selectedQuality = q
+                                        showQualityBar = false
+                                        onNotify("تم ضبط جودة البث: ${q.titleAr}")
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = q.shortLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (active) ObsidianBg else Color.White.copy(alpha = 0.80f),
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                        Surface(
+                            color = if (showQualityBar) Color.White else Color.Transparent,
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .clickable { showQualityBar = !showQualityBar }
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = "مباشر",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (showQualityBar) ObsidianBg else Color.White.copy(alpha = 0.85f),
+                                fontWeight = if (showQualityBar) FontWeight.Bold else FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        // Products shortcut on start
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.White.copy(alpha = 0.16f))
+                                .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                .clickable(onClick = onOpenAddProducts),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Filled.ShoppingBag, contentDescription = "المنتجات", tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
+
+                        // Big iconic TikTok white double-ring shutter button (records a highlight clip!)
+                        Box(
+                            modifier = Modifier
+                                .size(74.dp)
+                                .clip(CircleShape)
+                                .border(4.dp, Color.White, CircleShape)
+                                .padding(6.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                                .clickable {
+                                    val endSec = elapsedSeconds.coerceAtLeast(lastClipStartSec + 1L)
+                                    val label = "مقطع ${recordedClips.size + 1} (${formatMmSs(lastClipStartSec)} - ${formatMmSs(endSec)})"
+                                    recordedClips.add(label)
+                                    lastClipStartSec = endSec
+                                    onNotify("تم حفظ $label من البث المباشر!")
+                                }
+                                .testTag("broadcaster_shutter_clip_btn"),
+                        )
+
+                        // Save Archive shortcut on end
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.White.copy(alpha = 0.16f))
+                                .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                .clickable {
+                                    onSaveBroadcast(elapsedSeconds, recordedClips.toList())
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Filled.BookmarkAdd, contentDescription = "حفظ البث", tint = EmeraldVerified, modifier = Modifier.size(22.dp))
+                        }
+                    }
                 }
             }
         }
@@ -702,6 +883,7 @@ fun BroadcasterCameraScreen(
 private fun CameraXLivePreview(
     lensFacing: Int,
     torchEnabled: Boolean,
+    streamQuality: StreamQuality,
     lifecycleOwner: androidx.lifecycle.LifecycleOwner,
     onCameraBound: (Camera) -> Unit,
     onCameraError: (String) -> Unit,
@@ -721,7 +903,7 @@ private fun CameraXLivePreview(
 
     var cameraProviderRef by remember { mutableStateOf<ProcessCameraProvider?>(null) }
 
-    DisposableEffect(lensFacing, lifecycleOwner) {
+    DisposableEffect(lensFacing, streamQuality, lifecycleOwner) {
         val future = ProcessCameraProvider.getInstance(context)
         val executor = ContextCompat.getMainExecutor(context)
 
@@ -740,14 +922,26 @@ private fun CameraXLivePreview(
                     cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) -> CameraSelector.DEFAULT_BACK_CAMERA
                     cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) -> CameraSelector.DEFAULT_FRONT_CAMERA
                     else -> {
-                        onCameraError("No camera available on device")
+                        onCameraError("لا توجد كاميرا متوفرة على هذا الجهاز")
                         return@runCatching
                     }
                 }
 
-                val preview = Preview.Builder().build().also {
-                    it.surfaceProvider = previewView.surfaceProvider
-                }
+                val resolutionSelector = ResolutionSelector.Builder()
+                    .setResolutionStrategy(
+                        ResolutionStrategy(
+                            streamQuality.targetSize,
+                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+                        )
+                    )
+                    .build()
+
+                val preview = Preview.Builder()
+                    .setResolutionSelector(resolutionSelector)
+                    .build()
+                    .also {
+                        it.surfaceProvider = previewView.surfaceProvider
+                    }
 
                 val camera = cameraProvider.bindToLifecycle(
                     lifecycleOwner,
@@ -757,7 +951,7 @@ private fun CameraXLivePreview(
                 camera.cameraControl.enableTorch(torchEnabled)
                 onCameraBound(camera)
             }.onFailure { err ->
-                onCameraError(err.message ?: "Camera bind failed")
+                onCameraError(err.message ?: "تعذر تشغيل الكاميرا، حاول مرة أخرى")
             }
         }
 

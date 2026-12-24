@@ -20,6 +20,24 @@ val TajawalFontFamily = FontFamily(
     Font(R.font.tajawal, FontWeight.Bold),
 )
 
+// Classical Ottoman/Naskh Arabic calligraphic font for heritage branding & signature
+val AmiriFontFamily = FontFamily(
+    Font(R.font.amiri, FontWeight.Normal),
+    Font(R.font.amiri, FontWeight.Bold),
+)
+
+// Ornate Ottoman/Ruqaa calligraphy font for decorative creator signature
+val ArefRuqaaFontFamily = FontFamily(
+    Font(R.font.aref_ruqaa, FontWeight.Normal),
+    Font(R.font.aref_ruqaa, FontWeight.Bold),
+)
+
+// Geometric Kufic font styled like Moroccan Zellij mosaic tile lettering
+val ReemKufiFontFamily = FontFamily(
+    Font(R.font.reem_kufi, FontWeight.Normal),
+    Font(R.font.reem_kufi, FontWeight.Bold),
+)
+
 val SouqLiveTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = CairoFontFamily,
