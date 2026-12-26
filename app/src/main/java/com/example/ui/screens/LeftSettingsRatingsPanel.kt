@@ -112,6 +112,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.geometry.Offset
 import androidx.credentials.CredentialManager
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.auth.onGoogleSignInClicked
 import com.example.data.location.LocationHelper
@@ -589,7 +590,7 @@ fun LeftSettingsRatingsPanel(
                                                 .testTag(if (isSignedIn) "sign_out_button" else "settings_visitor_sign_in_button"),
                                         )
                                         Text(
-                                            text = "الإصدار 2.0 (2)",
+                                            text = "الإصدار ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                                             color = TikTokInkMuted.copy(alpha = 0.7f),
                                             fontSize = 12.sp,
                                         )
