@@ -161,6 +161,19 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["sellerId", "reviewerId", "reviewerName", "rating", "comment", "createdAt"]
+    },
+    "ProductCategory": {
+      "title": "ProductCategory",
+      "description": "Hierarchical product category supporting parent_id (null for main categories, parent ID for subcategories).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "parent_id": { "type": ["string", "null"] },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "parent_id", "sortOrder", "updatedAt"]
     }
   },
   "firestore": {
@@ -195,6 +208,10 @@
     "/reviews/{reviewId}": {
       "schema": { "$ref": "#/entities/SellerReview" },
       "description": "Seller ratings and customer reviews."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ProductCategory" },
+      "description": "Hierarchical product categories using parent_id for main/subcategory trees."
     }
   }
 }

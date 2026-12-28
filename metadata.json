@@ -1,6 +1,6 @@
 {
-  "name": "MissLive - ميس لايف",
-  "description": "تطبيق MissLive (ميس لايف) للتجارة المباشرة عبر البث الحي في المغرب والعالم — بيع وشراء وتصفح المنتجات بسهولة وأمان.",
+  "name": "misslive",
+  "description": "تطبيق misslive للتجارة المباشرة عبر البث الحي في المغرب والعالم — بيع وشراء وتصفح المنتجات بسهولة وأمان.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

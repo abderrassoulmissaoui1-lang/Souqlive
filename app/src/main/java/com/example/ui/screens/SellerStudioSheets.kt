@@ -79,6 +79,7 @@ import com.example.data.model.DocTypeOption
 import com.example.data.model.LiveStream
 import com.example.data.model.Order
 import com.example.data.model.Product
+import com.example.data.model.ProductCategory
 import com.example.data.model.SellerKyc
 import com.example.data.model.UserProfile
 import com.example.data.security.SecurityUtils
@@ -325,14 +326,28 @@ fun SellerStudioBottomSheet(
     ) -> Unit,
     onUpdateProductQuick: (streamId: String, productId: String, price: Double, stock: Long) -> Unit = { _, _, _, _ -> },
     onDeleteProduct: (streamId: String, productId: String) -> Unit = { _, _ -> },
+    onShareProduct: (LiveStream, Product) -> Unit = { _, _ -> },
+    allCategories: List<ProductCategory> = AppCatalog.defaultProductCategories,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val liveStreams = remember(myStreams) { myStreams.filter { it.status == "LIVE" } }
+    val parentCategories = remember(allCategories) { allCategories.filter { it.parent_id.isNullOrBlank() } }
     var selectedStreamId by remember(liveStreams) { mutableStateOf(liveStreams.firstOrNull()?.id ?: "") }
     var name by remember { mutableStateOf("") }
     var desc by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf(AppCatalog.categories.first()) }
+    var selectedParentId by remember(parentCategories) { mutableStateOf(parentCategories.firstOrNull()?.id ?: "") }
+    var selectedSubId by remember { mutableStateOf<String?>(null) }
+    val selectedParentCat = remember(parentCategories, selectedParentId) {
+        parentCategories.firstOrNull { it.id == selectedParentId } ?: parentCategories.firstOrNull()
+    }
+    val childSubCategories = remember(allCategories, selectedParentCat) {
+        if (selectedParentCat == null) emptyList()
+        else allCategories.filter { it.parent_id == selectedParentCat.id }
+    }
+    val selectedSubCat = remember(childSubCategories, selectedSubId) {
+        childSubCategories.firstOrNull { it.id == selectedSubId }
+    }
     var priceText by remember { mutableStateOf("") }
     var stockText by remember { mutableStateOf("10") }
     var imageUrlText by remember { mutableStateOf("") }
@@ -558,16 +573,40 @@ fun SellerStudioBottomSheet(
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    Text("نوع المنتج", style = MaterialTheme.typography.labelMedium, color = TikTokInkMuted)
+                    Text("التصنيف الرئيسي", style = MaterialTheme.typography.labelMedium, color = TikTokInkMuted)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AppCatalog.categories.forEach { cat ->
+                        parentCategories.forEach { parent ->
                             FilterChip(
-                                selected = category == cat,
-                                onClick = { category = cat },
-                                label = { Text(cat) },
+                                selected = selectedParentCat?.id == parent.id,
+                                onClick = {
+                                    selectedParentId = parent.id
+                                    selectedSubId = null
+                                },
+                                label = { Text(parent.name) },
                                 colors = tikTokFilterChipColors(),
                                 border = null,
                             )
+                        }
+                    }
+                    if (childSubCategories.isNotEmpty()) {
+                        Text("التصنيف الفرعي (${selectedParentCat?.name.orEmpty()})", style = MaterialTheme.typography.labelMedium, color = TikTokInkMuted)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(
+                                selected = selectedSubId == null,
+                                onClick = { selectedSubId = null },
+                                label = { Text("الكل / عام") },
+                                colors = tikTokFilterChipColors(),
+                                border = null,
+                            )
+                            childSubCategories.forEach { sub ->
+                                FilterChip(
+                                    selected = selectedSubId == sub.id,
+                                    onClick = { selectedSubId = sub.id },
+                                    label = { Text(sub.name) },
+                                    colors = tikTokFilterChipColors(),
+                                    border = null,
+                                )
+                            }
                         }
                     }
                     Text("الألوان المتوفرة", style = MaterialTheme.typography.labelMedium, color = TikTokInkMuted)
@@ -626,11 +665,15 @@ fun SellerStudioBottomSheet(
                             val price = priceText.toDoubleOrNull() ?: 0.0
                             val stock = stockText.toLongOrNull() ?: 0L
                             val savedLocalPath = pickedProductPhotoUri?.let { LocalAppStore.savePickedProductImage(context, it) }
+                            val encodedCategory = AppCatalog.encodeCategoryPath(
+                                parentName = selectedParentCat?.name ?: AppCatalog.categories.first(),
+                                subName = selectedSubCat?.name,
+                            )
                             onAddProduct(
                                 selectedStreamId,
                                 name,
                                 desc,
-                                category,
+                                encodedCategory,
                                 price,
                                 defaultCurrency,
                                 stock,
@@ -689,6 +732,15 @@ fun SellerStudioBottomSheet(
                                             color = TikTokPink,
                                             fontWeight = FontWeight.Medium,
                                         )
+                                    }
+                                    val selectedStreamObj = liveStreams.firstOrNull { it.id == prod.streamId } ?: liveStreams.firstOrNull()
+                                    if (selectedStreamObj != null) {
+                                        IconButton(
+                                            onClick = { onShareProduct(selectedStreamObj, prod) },
+                                            modifier = Modifier.size(48.dp),
+                                        ) {
+                                            Icon(Icons.Filled.Share, contentDescription = "مشاركة المنتج", tint = TikTokInk)
+                                        }
                                     }
                                     IconButton(
                                         onClick = {

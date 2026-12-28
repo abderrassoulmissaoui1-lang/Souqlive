@@ -159,6 +159,17 @@ data class Order(
 
 @Keep
 @IgnoreExtraProperties
+data class ProductCategory(
+    @DocumentId val id: String = "",
+    val name: String = "",
+    val parent_id: String? = null,
+    val sortOrder: Int = 0,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+)
+
+@Keep
+@IgnoreExtraProperties
 data class SellerReview(
     @DocumentId val id: String = "",
     val sellerId: String = "",
@@ -195,14 +206,108 @@ enum class DocTypeOption(val code: String, val labelAr: String) {
 }
 
 object AppCatalog {
-    val categories = listOf(
-        "ملابس وأزياء",
-        "أحذية وإكسسوارات",
-        "تجميل وعطور",
-        "إلكترونيات",
-        "ديكور ومنزل",
-        "منتجات محلية",
+    const val CATEGORY_SEPARATOR = " / "
+
+    val defaultProductCategories: List<ProductCategory> = listOf(
+        // Main Categories (parent_id = null)
+        ProductCategory(id = "cat_clothing", name = "ملابس", parent_id = null, sortOrder = 0),
+        ProductCategory(id = "cat_shoes", name = "أحذية وإكسسوارات", parent_id = null, sortOrder = 1),
+        ProductCategory(id = "cat_tech", name = "إلكترونيات", parent_id = null, sortOrder = 2),
+        ProductCategory(id = "cat_beauty", name = "تجميل وعطور", parent_id = null, sortOrder = 3),
+        ProductCategory(id = "cat_home", name = "أثاث منزلي", parent_id = null, sortOrder = 4),
+        ProductCategory(id = "cat_local", name = "منتجات محلية", parent_id = null, sortOrder = 5),
+
+        // Subcategories of ملابس
+        ProductCategory(id = "sub_pants", name = "سراويل", parent_id = "cat_clothing", sortOrder = 0),
+        ProductCategory(id = "sub_jackets", name = "جاكيتات", parent_id = "cat_clothing", sortOrder = 1),
+        ProductCategory(id = "sub_coats", name = "معاطف", parent_id = "cat_clothing", sortOrder = 2),
+        ProductCategory(id = "sub_shirts", name = "قمصان", parent_id = "cat_clothing", sortOrder = 3),
+        ProductCategory(id = "sub_traditional", name = "قفاطن وتقليدي", parent_id = "cat_clothing", sortOrder = 4),
+
+        // Subcategories of أحذية وإكسسوارات
+        ProductCategory(id = "sub_sneakers", name = "أحذية رياضية", parent_id = "cat_shoes", sortOrder = 0),
+        ProductCategory(id = "sub_classic_shoes", name = "أحذية كلاسيكية", parent_id = "cat_shoes", sortOrder = 1),
+        ProductCategory(id = "sub_watches", name = "ساعات", parent_id = "cat_shoes", sortOrder = 2),
+        ProductCategory(id = "sub_bags", name = "حقائب", parent_id = "cat_shoes", sortOrder = 3),
+
+        // Subcategories of إلكترونيات
+        ProductCategory(id = "sub_audio", name = "سماعات", parent_id = "cat_tech", sortOrder = 0),
+        ProductCategory(id = "sub_smartwatch", name = "ساعات ذكية", parent_id = "cat_tech", sortOrder = 1),
+        ProductCategory(id = "sub_phones", name = "هواتف وإكسسوارات", parent_id = "cat_tech", sortOrder = 2),
+        ProductCategory(id = "sub_chargers", name = "شواحن", parent_id = "cat_tech", sortOrder = 3),
+
+        // Subcategories of تجميل وعطور
+        ProductCategory(id = "sub_oils", name = "زيوت طبيعية", parent_id = "cat_beauty", sortOrder = 0),
+        ProductCategory(id = "sub_perfumes", name = "عطور", parent_id = "cat_beauty", sortOrder = 1),
+        ProductCategory(id = "sub_skincare", name = "عناية بالبشرة", parent_id = "cat_beauty", sortOrder = 2),
+        ProductCategory(id = "sub_makeup", name = "مكياج", parent_id = "cat_beauty", sortOrder = 3),
+
+        // Subcategories of أثاث منزلي
+        ProductCategory(id = "sub_decor", name = "ديكور", parent_id = "cat_home", sortOrder = 0),
+        ProductCategory(id = "sub_furniture", name = "مفروشات", parent_id = "cat_home", sortOrder = 1),
+        ProductCategory(id = "sub_lighting", name = "إضاءة", parent_id = "cat_home", sortOrder = 2),
+        ProductCategory(id = "sub_kitchen", name = "أواني", parent_id = "cat_home", sortOrder = 3),
+
+        // Subcategories of منتجات محلية
+        ProductCategory(id = "sub_argan_honey", name = "أركان وعسل", parent_id = "cat_local", sortOrder = 0),
+        ProductCategory(id = "sub_crafts", name = "صناعة تقليدية", parent_id = "cat_local", sortOrder = 1),
+        ProductCategory(id = "sub_rugs", name = "زرابي", parent_id = "cat_local", sortOrder = 2),
     )
+
+    val categories = defaultProductCategories.filter { it.parent_id == null }.map { it.name }
+
+    fun encodeCategoryPath(parentName: String, subName: String?): String {
+        val cleanParent = parentName.trim()
+        val cleanSub = subName?.trim().orEmpty()
+        if (cleanSub.isEmpty()) return cleanParent.take(50)
+        val combined = "$cleanParent$CATEGORY_SEPARATOR$cleanSub"
+        return if (combined.length <= 50) combined else cleanSub.take(50)
+    }
+
+    /**
+     * Parses a stored product category string ("Parent / Sub" or legacy flat label)
+     * into (parentName, subName?).
+     */
+    fun parseCategoryPath(raw: String, allCategories: List<ProductCategory> = defaultProductCategories): Pair<String, String?> {
+        val trimmed = raw.trim()
+        if (trimmed.contains(CATEGORY_SEPARATOR)) {
+            val parts = trimmed.split(CATEGORY_SEPARATOR, limit = 2)
+            return parts[0].trim() to parts.getOrNull(1)?.trim()?.ifBlank { null }
+        }
+        // Check legacy names or direct subcategory match
+        val matchedSub = allCategories.firstOrNull { it.parent_id != null && it.name == trimmed }
+        if (matchedSub != null) {
+            val parent = allCategories.firstOrNull { it.id == matchedSub.parent_id }
+            return (parent?.name ?: trimmed) to matchedSub.name
+        }
+        val legacyMapped = when (trimmed) {
+            "ملابس وأزياء" -> "ملابس"
+            "ديكور ومنزل" -> "أثاث منزلي"
+            else -> trimmed
+        }
+        return legacyMapped to null
+    }
+
+    fun matchesCategoryFilter(
+        rawProductCategory: String,
+        productName: String,
+        selectedParent: ProductCategory?,
+        selectedSub: ProductCategory?,
+        allCategories: List<ProductCategory>,
+    ): Boolean {
+        if (selectedParent == null) return true
+        val (parsedParent, parsedSub) = parseCategoryPath(rawProductCategory, allCategories)
+        val parentMatches = parsedParent == selectedParent.name ||
+            rawProductCategory.contains(selectedParent.name) ||
+            (selectedParent.name == "ملابس" && rawProductCategory.contains("أزياء")) ||
+            (selectedParent.name == "أثاث منزلي" && rawProductCategory.contains("ديكور"))
+        if (!parentMatches) return false
+        if (selectedSub == null) return true
+        if (parsedSub == selectedSub.name || rawProductCategory.contains(selectedSub.name)) return true
+        // Smart keyword fallback for legacy products without explicit sub-category stored
+        val subWord = selectedSub.name.split(" ").firstOrNull()?.removePrefix("ال").orEmpty()
+        return subWord.length >= 3 && productName.contains(subWord, ignoreCase = true)
+    }
 
     val currencies = listOf("MAD", "USD", "EUR")
 
@@ -342,7 +447,7 @@ object AppCatalog {
                 streamId = "showcase_fashion",
                 name = "جاكيت كتان مطرز",
                 description = "قماش كتان طبيعي خفيف مناسب لجميع الفصول مع خياطة متقنة.",
-                category = "ملابس وأزياء",
+                category = "ملابس / جاكيتات",
                 price = 340.0,
                 currency = "MAD",
                 stockQuantity = 18L,
@@ -356,7 +461,7 @@ object AppCatalog {
                 streamId = "showcase_fashion",
                 name = "معطف طويل كاجوال",
                 description = "تصميم أنيق بتفاصيل عصرية وجيوب عملية.",
-                category = "ملابس وأزياء",
+                category = "ملابس / معاطف",
                 price = 490.0,
                 currency = "MAD",
                 stockQuantity = 9L,
@@ -372,7 +477,7 @@ object AppCatalog {
                 streamId = "showcase_sneakers",
                 name = "حذاء رياضي مريح يومي",
                 description = "نعل مرن خفيف الوزن وتصميم مناسب للمشي الطويل.",
-                category = "أحذية وإكسسوارات",
+                category = "أحذية وإكسسوارات / أحذية رياضية",
                 price = 295.0,
                 currency = "MAD",
                 stockQuantity = 24L,
@@ -386,7 +491,7 @@ object AppCatalog {
                 streamId = "showcase_sneakers",
                 name = "ساعة ستانلس كلاسيكية",
                 description = "مقاومة للماء للاستخدام اليومي مع علبة هدايا.",
-                category = "أحذية وإكسسوارات",
+                category = "أحذية وإكسسوارات / ساعات",
                 price = 420.0,
                 currency = "MAD",
                 stockQuantity = 7L,
@@ -402,7 +507,7 @@ object AppCatalog {
                 streamId = "showcase_beauty",
                 name = "زيت الأركان العضوي 100 مل",
                 description = "معصور على البارد للعناية بالبشرة والشعر.",
-                category = "تجميل وعطور",
+                category = "تجميل وعطور / زيوت طبيعية",
                 price = 140.0,
                 currency = "MAD",
                 stockQuantity = 40L,
@@ -416,7 +521,7 @@ object AppCatalog {
                 streamId = "showcase_beauty",
                 name = "خلاصة زهر البرتقال",
                 description = "عطر طبيعي هادئ بلمسة انتعاش طويلة الأمد.",
-                category = "تجميل وعطور",
+                category = "تجميل وعطور / عطور",
                 price = 115.0,
                 currency = "MAD",
                 stockQuantity = 26L,
@@ -432,7 +537,7 @@ object AppCatalog {
                 streamId = "showcase_tech",
                 name = "سماعات لاسلكية بعزل الضوضاء",
                 description = "بطارية تدوم 30 ساعة مع شحن سريع USB-C.",
-                category = "إلكترونيات",
+                category = "إلكترونيات / سماعات",
                 price = 380.0,
                 currency = "MAD",
                 stockQuantity = 14L,
@@ -446,7 +551,7 @@ object AppCatalog {
                 streamId = "showcase_tech",
                 name = "ساعة ذكية رياضية",
                 description = "تتبع الخطوات والإشعارات ومقاومة لرذاذ الماء.",
-                category = "إلكترونيات",
+                category = "إلكترونيات / ساعات ذكية",
                 price = 310.0,
                 currency = "MAD",
                 stockQuantity = 11L,

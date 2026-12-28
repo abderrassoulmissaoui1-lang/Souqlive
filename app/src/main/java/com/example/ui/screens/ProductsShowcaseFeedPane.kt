@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,28 +34,35 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ShoppingCartCheckout
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +70,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -65,11 +79,13 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AppCatalog
 import com.example.data.model.LiveStream
 import com.example.data.model.Product
+import com.example.data.model.ProductCategory
 import com.example.data.security.SecurityUtils
 import com.example.ui.components.ClickableLiveNowBadge
 import com.example.ui.components.ProductImageView
@@ -96,44 +112,91 @@ private enum class ProductSortOrder(val labelAr: String) {
     PRICE_HIGH("الأعلى ثمناً"),
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProductsShowcaseFeedPane(
     catalogItems: List<Pair<LiveStream, Product>>,
     favoriteIds: Set<String>,
+    allCategories: List<ProductCategory> = AppCatalog.defaultProductCategories,
     distanceLabelFor: (LiveStream) -> String?,
+    distanceKmFor: (LiveStream) -> Double? = { null },
+    searchFocusTrigger: Int = 0,
     onToggleFavorite: (String) -> Unit,
     onOpenStream: (LiveStream) -> Unit,
     onOrderProduct: (LiveStream, Product, String, String) -> Unit,
     onShareProduct: (LiveStream, Product) -> Unit,
+    onOpenSellerStudio: () -> Unit = {},
+    onOpenGoLive: () -> Unit = {},
+    onManageCategories: () -> Unit = {},
     onNotify: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val appLanguage = LocalAppLanguage.current
     var searchQuery by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf("الكل") }
+    // Two-level category state: "ALL" | "FAV" | parentCategory.id
+    var selectedMainKey by remember { mutableStateOf("ALL") }
+    var selectedSubId by remember { mutableStateOf<String?>(null) }
     var sortOrder by remember { mutableStateOf(ProductSortOrder.DEFAULT) }
+    var showShareOrLiveChoiceSheet by remember { mutableStateOf(false) }
+    val searchFocusRequester = remember { FocusRequester() }
 
-    val categories = remember {
-        listOf("الكل", "المفضلة") + AppCatalog.categories
+    LaunchedEffect(searchFocusTrigger) {
+        if (searchFocusTrigger > 0) {
+            runCatching { searchFocusRequester.requestFocus() }
+        }
     }
 
-    val filtered = remember(catalogItems, searchQuery, selectedCategory, sortOrder, favoriteIds) {
+    val mainCategories = remember(allCategories) {
+        allCategories.filter { it.parent_id.isNullOrBlank() }
+    }
+    val selectedParent = remember(mainCategories, selectedMainKey) {
+        mainCategories.firstOrNull { it.id == selectedMainKey }
+    }
+    val subCategories = remember(allCategories, selectedParent) {
+        if (selectedParent == null) emptyList()
+        else allCategories.filter { it.parent_id == selectedParent.id }
+    }
+    val selectedSub = remember(subCategories, selectedSubId) {
+        subCategories.firstOrNull { it.id == selectedSubId }
+    }
+
+    // Reset stale selection if user deleted the selected category in CategoryManager
+    LaunchedEffect(mainCategories, subCategories) {
+        if (selectedMainKey != "ALL" && selectedMainKey != "FAV" && selectedParent == null) {
+            selectedMainKey = "ALL"
+            selectedSubId = null
+        } else if (selectedSubId != null && selectedSub == null) {
+            selectedSubId = null
+        }
+    }
+
+    val filtered = remember(catalogItems, searchQuery, selectedMainKey, selectedParent, selectedSub, allCategories, sortOrder, favoriteIds) {
         val q = searchQuery.trim().lowercase()
         val base = catalogItems.filter { (st, prod) ->
-            val matchesCat = when (selectedCategory) {
-                "الكل" -> true
-                "المفضلة" -> prod.id in favoriteIds
-                else -> prod.category == selectedCategory
+            val matchesCat = when (selectedMainKey) {
+                "ALL" -> true
+                "FAV" -> prod.id in favoriteIds
+                else -> AppCatalog.matchesCategoryFilter(
+                    rawProductCategory = prod.category,
+                    productName = prod.name,
+                    selectedParent = selectedParent,
+                    selectedSub = selectedSub,
+                    allCategories = allCategories,
+                )
             }
             val matchesSearch = q.isEmpty() ||
                 prod.name.lowercase().contains(q) ||
                 prod.description.lowercase().contains(q) ||
+                prod.category.lowercase().contains(q) ||
                 st.sellerName.lowercase().contains(q) ||
                 st.sellerCity.lowercase().contains(q)
             matchesCat && matchesSearch
         }
         when (sortOrder) {
-            ProductSortOrder.DEFAULT -> base
+            ProductSortOrder.DEFAULT -> base.sortedWith(
+                compareBy<Pair<LiveStream, Product>> { distanceKmFor(it.first) ?: Double.MAX_VALUE }
+                    .thenByDescending { it.first.status == "LIVE" }
+            )
             ProductSortOrder.PRICE_LOW -> base.sortedBy { it.second.price }
             ProductSortOrder.PRICE_HIGH -> base.sortedByDescending { it.second.price }
         }
@@ -175,6 +238,7 @@ fun ProductsShowcaseFeedPane(
                         colors = tikTokTextFieldColors(),
                         modifier = Modifier
                             .weight(1f)
+                            .focusRequester(searchFocusRequester)
                             .testTag("products_feed_search_input"),
                     )
 
@@ -209,26 +273,135 @@ fun ProductsShowcaseFeedPane(
 
                 Spacer(Modifier.height(8.dp))
 
-                // Category Chips
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                // Level 1: Main Categories Strip (parent_id = null) + Manage button
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    items(categories) { cat ->
-                        val active = selectedCategory == cat
-                        val countLabel = if (cat == "المفضلة" && favoriteIds.isNotEmpty()) " (${favoriteIds.size})" else ""
-                        FilterChip(
-                            selected = active,
-                            onClick = { selectedCategory = cat },
-                            label = { Text("$cat$countLabel", fontWeight = if (active) FontWeight.Bold else FontWeight.Medium) },
-                            colors = tikTokFilterChipColors(),
-                            border = null,
-                            modifier = Modifier.testTag("products_cat_$cat"),
+                    LazyRow(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(start = 12.dp, end = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        item(key = "main_all") {
+                            val active = selectedMainKey == "ALL"
+                            FilterChip(
+                                selected = active,
+                                onClick = {
+                                    selectedMainKey = "ALL"
+                                    selectedSubId = null
+                                },
+                                label = { Text("الكل", fontWeight = if (active) FontWeight.Bold else FontWeight.Medium) },
+                                colors = tikTokFilterChipColors(),
+                                border = null,
+                                modifier = Modifier.testTag("products_cat_ALL"),
+                            )
+                        }
+                        item(key = "main_fav") {
+                            val active = selectedMainKey == "FAV"
+                            val countLabel = if (favoriteIds.isNotEmpty()) " (${favoriteIds.size})" else ""
+                            FilterChip(
+                                selected = active,
+                                onClick = {
+                                    selectedMainKey = "FAV"
+                                    selectedSubId = null
+                                },
+                                label = { Text("المفضلة$countLabel", fontWeight = if (active) FontWeight.Bold else FontWeight.Medium) },
+                                colors = tikTokFilterChipColors(),
+                                border = null,
+                                modifier = Modifier.testTag("products_cat_FAV"),
+                            )
+                        }
+                        items(mainCategories, key = { it.id }) { parent ->
+                            val active = selectedMainKey == parent.id
+                            FilterChip(
+                                selected = active,
+                                onClick = {
+                                    selectedMainKey = parent.id
+                                    selectedSubId = null
+                                },
+                                label = { Text(parent.name, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium) },
+                                colors = tikTokFilterChipColors(),
+                                border = null,
+                                modifier = Modifier.testTag("products_cat_${parent.id}"),
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onManageCategories,
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .testTag("products_manage_categories_btn"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Tune,
+                            contentDescription = "إدارة التصنيفات الرئيسية والفرعية",
+                            tint = TikTokInk,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
 
-                Spacer(Modifier.height(6.dp))
+                // Level 2: Subcategories Strip (appears smoothly right under Level 1 for the selected parent)
+                AnimatedVisibility(
+                    visible = selectedParent != null && subCategories.isNotEmpty(),
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    Surface(
+                        color = TikTokBgLight,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            item(key = "sub_all") {
+                                val active = selectedSubId == null
+                                Surface(
+                                    color = if (active) TikTokInk else TikTokSurfaceWhite,
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(0.8.dp, if (active) TikTokInk else TikTokDivider),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clickable { selectedSubId = null }
+                                        .testTag("products_subcat_ALL"),
+                                ) {
+                                    Text(
+                                        text = "الكل",
+                                        color = if (active) Color.White else TikTokInkSecondary,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                    )
+                                }
+                            }
+                            items(subCategories, key = { it.id }) { sub ->
+                                val active = selectedSubId == sub.id
+                                Surface(
+                                    color = if (active) TikTokPink else TikTokSurfaceWhite,
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(0.8.dp, if (active) TikTokPink else TikTokDivider),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clickable { selectedSubId = sub.id }
+                                        .testTag("products_subcat_${sub.id}"),
+                                ) {
+                                    Text(
+                                        text = sub.name,
+                                        color = if (active) Color.White else TikTokInk,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
 
                 // Product Grid
                 LazyVerticalGrid(
@@ -249,17 +422,50 @@ fun ProductsShowcaseFeedPane(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = "متجر MissLive • ${filtered.size} منتج متاح",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = TikTokInk,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = "اطلب مباشرة أو ادخل البث",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TikTokInkMuted,
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = buildString {
+                                        if (selectedParent != null) {
+                                            append(selectedParent.name)
+                                            if (selectedSub != null) append(" • ${selectedSub.name}")
+                                        } else if (selectedMainKey == "FAV") {
+                                            append("المفضلة")
+                                        } else {
+                                            append("متجر MissLive")
+                                        }
+                                        append(" • ${filtered.size} منتج متاح")
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = TikTokInk,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "اطلب مباشرة أو شارك منتوجاتك",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TikTokInkMuted,
+                                )
+                            }
+                            Button(
+                                onClick = { showShareOrLiveChoiceSheet = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = TikTokPink, contentColor = Color.White),
+                                shape = RoundedCornerShape(999.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("products_upload_choice_btn"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AddCircle,
+                                    contentDescription = "رفع منتج أو بث مباشر",
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "رفع منتج / بث",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
                     }
 
@@ -277,13 +483,13 @@ fun ProductsShowcaseFeedPane(
                                 ) {
                                     Icon(Icons.Filled.Storefront, contentDescription = null, tint = TikTokInkMuted, modifier = Modifier.size(52.dp))
                                     Text(
-                                        text = if (selectedCategory == "المفضلة") "قائمة المفضلة فارغة بعد" else "لا توجد منتجات مطابقة لبحثك",
+                                        text = if (selectedMainKey == "FAV") "قائمة المفضلة فارغة بعد" else "لا توجد منتجات مطابقة لبحثك",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = TikTokInk,
                                         fontWeight = FontWeight.Bold,
                                     )
                                     Text(
-                                        text = if (selectedCategory == "المفضلة") "اضغط على القلب لحفظ المنتجات التي أعجبتك." else "جرّب كلمة بحث أخرى أو اختر «الكل».",
+                                        text = if (selectedMainKey == "FAV") "اضغط على القلب لحفظ المنتجات التي أعجبتك." else "جرّب كلمة بحث أخرى أو اختر «الكل».",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TikTokInkMuted,
                                     )
@@ -509,6 +715,132 @@ fun ProductsShowcaseFeedPane(
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Spacer(Modifier.height(18.dp))
                     }
+                }
+            }
+        }
+    }
+
+    if (showShareOrLiveChoiceSheet) {
+        val choiceSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showShareOrLiveChoiceSheet = false },
+            sheetState = choiceSheetState,
+            containerColor = TikTokSurfaceWhite,
+        ) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "شارك منتوجاتك أو افتح بثاً مباشراً",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = TikTokInk,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "اختر الطريقة التي تناسبك لعرض منتوجاتك للزبناء:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TikTokInkMuted,
+                    )
+
+                    Surface(
+                        color = TikTokInputBg,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, TikTokPink.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showShareOrLiveChoiceSheet = false
+                                onOpenSellerStudio()
+                            }
+                            .testTag("products_choice_upload_btn"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(TikTokPink.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AddPhotoAlternate,
+                                    contentDescription = "رفع ومشاركة منتوجاتك",
+                                    tint = TikTokPink,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "رفع ومشاركة منتوجاتي",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = TikTokInk,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "أضف صوراً وأسعاراً لمنتوجاتك وشاركها مباشرة مع الزبناء",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TikTokInkMuted,
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        color = TikTokInputBg,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, EmeraldVerified.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showShareOrLiveChoiceSheet = false
+                                onOpenGoLive()
+                            }
+                            .testTag("products_choice_golive_btn"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(EmeraldVerified.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Podcasts,
+                                    contentDescription = "بدء بث مباشر الآن",
+                                    tint = EmeraldVerified,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "بدء بث مباشر الآن",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = TikTokInk,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "افتح الكاميرا واعرض منتوجاتك مباشرة للزبناء القريبين منك",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TikTokInkMuted,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
                 }
             }
         }

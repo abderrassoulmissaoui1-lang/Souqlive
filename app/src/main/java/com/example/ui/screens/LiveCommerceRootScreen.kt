@@ -16,7 +16,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,38 +40,30 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Chat
-import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LocalShipping
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.RemoveRedEye
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ShoppingBag
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwipeVertical
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -78,15 +72,20 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -100,21 +99,37 @@ import com.example.data.model.ChatMessage
 import com.example.data.model.LiveStream
 import com.example.data.model.Product
 import com.example.data.model.UiState
+import com.example.data.model.WalletDefaults
 import com.example.data.security.SecurityUtils
 import com.example.data.storage.FeedDisplayMode
 import com.example.data.storage.LocalAppStore
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import com.example.ui.components.ActiveLiveStreamsSheet
+import com.example.ui.components.CategoryManagerBottomSheet
+import com.example.ui.components.CreateRadialGlassMenu
+import com.example.ui.components.GiftAdminDashboardSheet
 import com.example.ui.components.HomeTopFeedTab
-import com.example.ui.components.LivePulseBadge
+import com.example.ui.components.LiveCommentsAndGiftsSheet
+import com.example.ui.components.LiveFloatingCommentsOverlay
+import com.example.ui.components.LiveGiftEffectOverlay
+import com.example.ui.components.LiveGiftOption
+import com.example.ui.components.LiveHostTapLevelHud
+import com.example.ui.components.rememberLiveGiftRoomController
+import com.example.ui.components.LiveTapCoinParticlesLayer
+import com.example.ui.components.LiveTapComboPill
+import com.example.ui.components.LiveTapLevelUpBanner
+import com.example.ui.components.LiveTapMilestoneOverlay
+import com.example.ui.components.computeHostLevel
+import com.example.ui.components.formatTapCountCompact
+import com.example.ui.components.rememberLiveTapController
 import com.example.ui.components.MainNavTab
-import com.example.ui.components.MoroccanFlagView
+import com.example.ui.components.MissLiveInteractiveSplash
+import com.example.ui.components.ReelVideoFullScreenCard
 import com.example.ui.components.TikTokBottomNavBar
 import com.example.ui.components.TikTokHomeTopTabsBar
 import com.example.ui.components.TikTokPermissionDialog
+import com.example.ui.components.UploadReelBottomSheet
 import com.example.ui.components.VerifiedSellerBadge
-import com.example.ui.components.ZellijSplashOverlay
 import com.example.ui.components.coverDrawableFor
 import com.example.ui.theme.CoralPrimary
 import com.example.ui.theme.EmeraldVerified
@@ -195,16 +210,67 @@ fun LiveCommerceRootScreen(
     var showPermissionPromptDialog by remember { mutableStateOf(false) }
     var pendingCreateAfterPermission by remember { mutableStateOf(false) }
 
+    var profileAvatarFile by remember(viewModel.currentUserId) {
+        mutableStateOf(LocalAppStore.loadProfileAvatarFile(context, viewModel.currentUserId))
+    }
+    var profileBannerFile by remember(viewModel.currentUserId) {
+        mutableStateOf(LocalAppStore.loadProfileBannerFile(context, viewModel.currentUserId))
+    }
+    val walletState = remember(viewModel.currentUserId) {
+        LocalAppStore.loadLockedWalletState(context, viewModel.currentUserId)
+    }
+    val notifyLockedWallet: () -> Unit = {
+        val msg = "المحفظة مقفلة حالياً — رصيدك الترحيبي: ${walletState.coinBalance} ${WalletDefaults.COIN_LABEL_AR}، ولا يمكن فتحها أو استخدامها الآن حتى تصدر تعليمات جديدة."
+        if (showSettingsOverlay) {
+            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+        } else {
+            scope.launch { snackbarHostState.showSnackbar(msg) }
+        }
+    }
+    val notifyLockedPromote: () -> Unit = {
+        val msg = WalletDefaults.PROMOTION_LOCKED_MESSAGE_AR
+        if (showSettingsOverlay) {
+            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+        } else {
+            scope.launch { snackbarHostState.showSnackbar(msg) }
+        }
+    }
+    var streamTapCounts by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var hostTapCounts by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    val getStreamTaps: (String) -> Long = { streamId ->
+        streamTapCounts[streamId] ?: LocalAppStore.loadStreamTapCount(context, streamId)
+    }
+    val getHostTaps: (String) -> Long = { sellerId ->
+        hostTapCounts[sellerId] ?: LocalAppStore.loadHostTotalTaps(context, sellerId)
+    }
+    val registerLiveTap: (LiveStream, Long) -> Unit = { st, delta ->
+        val updatedStream = LocalAppStore.addStreamTaps(context, st.id, delta)
+        val updatedHost = LocalAppStore.addHostTaps(context, st.sellerId, delta)
+        streamTapCounts = streamTapCounts + (st.id to updatedStream)
+        hostTapCounts = hostTapCounts + (st.sellerId to updatedHost)
+    }
+    var giftsCatalog by remember { mutableStateOf(LocalAppStore.loadGiftCatalog(context)) }
+    var giftSoundMuted by remember { mutableStateOf(LocalAppStore.isGiftSoundMuted(context)) }
+    var giftWsServerUrl by remember { mutableStateOf(LocalAppStore.loadGiftWsServerUrl(context)) }
+    var showGiftAdminSheet by remember { mutableStateOf(false) }
+    var giftPreviewRequest by remember { mutableStateOf<Pair<Long, LiveGiftOption>?>(null) }
+    val toggleGiftMute: () -> Unit = {
+        val next = !giftSoundMuted
+        giftSoundMuted = next
+        LocalAppStore.setGiftSoundMuted(context, next)
+    }
+    val currentUserDisplayName = remember(userProfile) {
+        userProfile?.displayName?.ifBlank { "مشاهد" } ?: "مشاهد"
+    }
+    var productsSearchFocusTrigger by remember { mutableIntStateOf(0) }
+
     val sellerRevenueMad = remember(sellerOrders) {
         sellerOrders.filter { it.status != "CANCELLED" }.sumOf { it.totalPrice }.toInt()
     }
     val activeSellerStreamCount = remember(myStreams) {
         myStreams.count { it.status == "LIVE" }
     }
-    val myOwnedProducts = remember(catalogProducts, viewModel.currentUserId) {
-        catalogProducts.filter { it.first.sellerId == viewModel.currentUserId && !it.first.previewOnly }
-            .map { it.second }
-    }
+    val myOwnedProducts by viewModel.myOwnedProducts.collectAsStateWithLifecycle()
     val setFeedMode: (FeedDisplayMode) -> Unit = { newMode ->
         feedMode = newMode
         LocalAppStore.saveFeedMode(context, newMode)
@@ -275,11 +341,6 @@ fun LiveCommerceRootScreen(
 
     var showZellijSplash by remember { mutableStateOf(true) }
 
-    LaunchedEffect(Unit) {
-        delay(1700)
-        showZellijSplash = false
-    }
-
     LaunchedEffect(showZellijSplash) {
         if (!showZellijSplash && hasLocationPerm) {
             refreshGpsLocation()
@@ -300,6 +361,13 @@ fun LiveCommerceRootScreen(
     var showOrdersSheet by remember { mutableStateOf(false) }
     var showRatingsSheet by remember { mutableStateOf(false) }
     var showSavedBroadcastsSheet by remember { mutableStateOf(false) }
+    var showCreateChoiceSheet by remember { mutableStateOf(false) }
+    var showUploadReelSheet by remember { mutableStateOf(false) }
+    var showActiveStreamsSheet by remember { mutableStateOf(false) }
+    var showCategoryManagerSheet by remember { mutableStateOf(false) }
+    var productCategories by remember { mutableStateOf(LocalAppStore.loadCategories(context)) }
+    var reelsList by remember { mutableStateOf(LocalAppStore.loadReels(context)) }
+    var jumpToLiveStreamId by remember { mutableStateOf("") }
     var shareStreamTarget by remember { mutableStateOf<LiveStream?>(null) }
     var shareProductTarget by remember { mutableStateOf<Pair<LiveStream, Product>?>(null) }
     var activeBroadcasterStream by remember { mutableStateOf<LiveStream?>(null) }
@@ -370,7 +438,8 @@ fun LiveCommerceRootScreen(
         }
     }
 
-    val isDarkFeedChrome = selectedMainTab == MainNavTab.HOME && homeTopTab != HomeTopFeedTab.EXPLORE
+    val isDarkFeedChrome = selectedMainTab == MainNavTab.HOME &&
+        (homeTopTab == HomeTopFeedTab.FOR_YOU || homeTopTab == HomeTopFeedTab.FOLLOWING)
     val favoriteProductPairs = remember(catalogProducts, favoriteIds) {
         catalogProducts.filter { it.second.id in favoriteIds }
     }
@@ -407,7 +476,7 @@ fun LiveCommerceRootScreen(
                         showFriendsDot = friends.isNotEmpty() || streams.any { !it.previewOnly },
                         inboxBadgeCount = sellerOrders.count { it.status == "PENDING" || it.status == "NEW" },
                         onSelectTab = { tab -> selectedMainTab = tab },
-                        onCreateClick = attemptGoLive,
+                        onCreateClick = { showCreateChoiceSheet = true },
                     )
                 }
             },
@@ -423,95 +492,359 @@ fun LiveCommerceRootScreen(
                             val matched = streams.filter { it.sellerId in friendIds }
                             if (matched.isNotEmpty()) matched else streams
                         }
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            when (homeTopTab) {
-                                HomeTopFeedTab.EXPLORE -> {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(Color.White),
-                                    ) {
-                                        TikTokHomeTopTabsBar(
-                                            selectedTab = homeTopTab,
-                                            isLightTheme = true,
-                                            onSelectTab = { tab ->
-                                                homeTopTab = tab
-                                                if (tab == HomeTopFeedTab.EXPLORE) setFeedMode(FeedDisplayMode.PRODUCTS)
-                                                else setFeedMode(FeedDisplayMode.STREAMS)
-                                            },
-                                            onSearchClick = { /* Explore already shows inline search */ },
-                                            onLiveTvClick = attemptGoLive,
-                                        )
-                                        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                                            ProductsShowcaseFeedPane(
-                                                catalogItems = catalogProducts,
-                                                favoriteIds = favoriteIds,
+                        val homeTabs = HomeTopFeedTab.entries
+                        val homePagerState = rememberPagerState(
+                            initialPage = homeTopTab.ordinal.coerceIn(0, homeTabs.lastIndex),
+                            pageCount = { homeTabs.size },
+                        )
+
+                        // Sync swipe gestures -> selected top tab & persisted feed mode
+                        LaunchedEffect(homePagerState) {
+                            snapshotFlow { homePagerState.settledPage }.collect { idx ->
+                                val tab = homeTabs.getOrNull(idx) ?: return@collect
+                                if (tab != homeTopTab) {
+                                    jumpToLiveStreamId = ""
+                                    homeTopTab = tab
+                                    if (tab == HomeTopFeedTab.EXPLORE) {
+                                        feedMode = FeedDisplayMode.PRODUCTS
+                                        LocalAppStore.saveFeedMode(context, FeedDisplayMode.PRODUCTS)
+                                    } else if (tab == HomeTopFeedTab.FOR_YOU || tab == HomeTopFeedTab.FOLLOWING) {
+                                        feedMode = FeedDisplayMode.STREAMS
+                                        LocalAppStore.saveFeedMode(context, FeedDisplayMode.STREAMS)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Sync tab taps / external navigation -> smooth pager scroll
+                        LaunchedEffect(homeTopTab) {
+                            val targetIdx = homeTopTab.ordinal.coerceIn(0, homeTabs.lastIndex)
+                            if (homePagerState.currentPage != targetIdx) {
+                                homePagerState.animateScrollToPage(targetIdx)
+                            }
+                        }
+
+                        val isTopBarLight = homeTopTab == HomeTopFeedTab.EXPLORE || homeTopTab == HomeTopFeedTab.SETTINGS
+
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                HorizontalPager(
+                                    state = homePagerState,
+                                    beyondViewportPageCount = 1,
+                                    key = { page -> homeTabs[page].name },
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("home_horizontal_swipe_pager"),
+                                ) { page ->
+                                    when (homeTabs[page]) {
+                                        HomeTopFeedTab.EXPLORE -> {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(Color.White),
+                                            ) {
+                                                Spacer(modifier = Modifier.statusBarsPadding().height(56.dp))
+                                                Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                                                    ProductsShowcaseFeedPane(
+                                                        catalogItems = catalogProducts,
+                                                        favoriteIds = favoriteIds,
+                                                        allCategories = productCategories,
+                                                        distanceLabelFor = viewModel::distanceLabelFor,
+                                                        distanceKmFor = viewModel::distanceKmFor,
+                                                        searchFocusTrigger = productsSearchFocusTrigger,
+                                                        onToggleFavorite = toggleFavoriteProduct,
+                                                        onOpenStream = { st ->
+                                                            viewModel.selectActiveStream(st)
+                                                            jumpToLiveStreamId = st.id
+                                                            homeTopTab = HomeTopFeedTab.FOLLOWING
+                                                            setFeedMode(FeedDisplayMode.STREAMS)
+                                                        },
+                                                        onOrderProduct = { st, prod, color, size ->
+                                                            viewModel.selectActiveStream(st)
+                                                            checkoutTarget = CheckoutTarget(st, prod, color, size)
+                                                        },
+                                                        onShareProduct = { st, prod ->
+                                                            shareProductTarget = st to prod
+                                                        },
+                                                        onManageCategories = { showCategoryManagerSheet = true },
+                                                        onOpenSellerStudio = {
+                                                            if (!viewModel.isSignedIn) {
+                                                                promptSignInInSettings("سجّل الدخول بحساب Google لرفع ومشاركة منتوجاتك.")
+                                                            } else {
+                                                                showSellerStudioSheet = true
+                                                            }
+                                                        },
+                                                        onOpenGoLive = attemptGoLive,
+                                                        onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        HomeTopFeedTab.FOR_YOU -> {
+                                            VerticalLiveFeedPane(
+                                                streams = streams,
+                                                reels = if (jumpToLiveStreamId.isBlank()) reelsList else emptyList(),
+                                                initialStreamId = jumpToLiveStreamId.ifBlank { selectedStream.id },
+                                                currentUserId = viewModel.currentUserId,
+                                                friendIds = friendIds,
+                                                likedStreamIds = likedStreamIds,
+                                                activeProducts = activeProducts,
+                                                activeMessages = activeMessages,
+                                                localLikes = localLikes,
+                                                homeTopTab = homeTopTab,
+                                                showTopBar = false,
+                                                isPageVisible = selectedMainTab == MainNavTab.HOME && homePagerState.currentPage == page && !showSettingsOverlay && !showRightProductsOverlay,
+                                                walletCoins = walletState.coinBalance,
+                                                streamTapCountFor = getStreamTaps,
+                                                hostTotalTapsFor = getHostTaps,
+                                                onRegisterStreamTap = registerLiveTap,
+                                                giftsCatalog = giftsCatalog,
+                                                isGiftSoundMuted = giftSoundMuted,
+                                                wsServerUrl = giftWsServerUrl,
+                                                currentUserDisplayName = currentUserDisplayName,
+                                                giftPreviewRequest = giftPreviewRequest,
+                                                onToggleGiftMute = toggleGiftMute,
+                                                onOpenGiftAdmin = { showGiftAdminSheet = true },
+                                                onSelectTopTab = { tab ->
+                                                    jumpToLiveStreamId = ""
+                                                    homeTopTab = tab
+                                                },
                                                 distanceLabelFor = viewModel::distanceLabelFor,
-                                                onToggleFavorite = toggleFavoriteProduct,
-                                                onOpenStream = { st ->
+                                                onActiveStreamChanged = { st ->
+                                                    if (st.id == jumpToLiveStreamId) jumpToLiveStreamId = ""
                                                     viewModel.selectActiveStream(st)
-                                                    setFeedMode(FeedDisplayMode.STREAMS)
                                                 },
-                                                onOrderProduct = { st, prod, color, size ->
+                                                onOpenLeftSettings = { homeTopTab = HomeTopFeedTab.SETTINGS },
+                                                onOpenRightProducts = { showRightProductsOverlay = true },
+                                                onSwitchToProductsFeed = { homeTopTab = HomeTopFeedTab.EXPLORE },
+                                                onOpenActiveStreams = { showActiveStreamsSheet = true },
+                                                onUploadReel = { showUploadReelSheet = true },
+                                                onToggleReelLike = { reelId ->
+                                                    reelsList = LocalAppStore.toggleReelLike(context, reelId)
+                                                },
+                                                onDeleteReel = { reelId ->
+                                                    reelsList = LocalAppStore.deleteReel(context, reelId)
+                                                    scope.launch { snackbarHostState.showSnackbar("تم حذف فيديو الريلز.") }
+                                                },
+                                                onOpenRatings = { st ->
                                                     viewModel.selectActiveStream(st)
-                                                    checkoutTarget = CheckoutTarget(st, prod, color, size)
+                                                    showRatingsSheet = true
                                                 },
-                                                onShareProduct = { st, prod ->
-                                                    shareProductTarget = st to prod
+                                                onShareStream = { st -> shareStreamTarget = st },
+                                                onOpenGoLive = attemptGoLive,
+                                                onAddOrRemoveFriend = { st ->
+                                                    if (!viewModel.isSignedIn) {
+                                                        promptSignInInSettings("سجّل الدخول بحساب Google لإضافة الأصدقاء.")
+                                                    } else if (st.sellerId in friendIds) {
+                                                        viewModel.removeFriend(st.sellerId)
+                                                    } else {
+                                                        viewModel.addFriend(st)
+                                                    }
                                                 },
+                                                onOpenBroadcasterCamera = { st ->
+                                                    viewModel.selectActiveStream(st)
+                                                    activeBroadcasterStream = st
+                                                },
+                                                onLike = { st ->
+                                                    toggleLikedStreamLocal(st.id)
+                                                    viewModel.sendLike(st)
+                                                },
+                                                onSendChat = viewModel::sendChat,
                                                 onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
                                             )
+                                        }
+
+                                        HomeTopFeedTab.FOLLOWING -> {
+                                            VerticalLiveFeedPane(
+                                                streams = followingStreams,
+                                                reels = emptyList(),
+                                                initialStreamId = jumpToLiveStreamId.ifBlank { selectedStream.id },
+                                                currentUserId = viewModel.currentUserId,
+                                                friendIds = friendIds,
+                                                likedStreamIds = likedStreamIds,
+                                                activeProducts = activeProducts,
+                                                activeMessages = activeMessages,
+                                                localLikes = localLikes,
+                                                homeTopTab = homeTopTab,
+                                                showTopBar = false,
+                                                isPageVisible = selectedMainTab == MainNavTab.HOME && homePagerState.currentPage == page && !showSettingsOverlay && !showRightProductsOverlay,
+                                                walletCoins = walletState.coinBalance,
+                                                streamTapCountFor = getStreamTaps,
+                                                hostTotalTapsFor = getHostTaps,
+                                                onRegisterStreamTap = registerLiveTap,
+                                                giftsCatalog = giftsCatalog,
+                                                isGiftSoundMuted = giftSoundMuted,
+                                                wsServerUrl = giftWsServerUrl,
+                                                currentUserDisplayName = currentUserDisplayName,
+                                                giftPreviewRequest = giftPreviewRequest,
+                                                onToggleGiftMute = toggleGiftMute,
+                                                onOpenGiftAdmin = { showGiftAdminSheet = true },
+                                                onSelectTopTab = { tab ->
+                                                    jumpToLiveStreamId = ""
+                                                    homeTopTab = tab
+                                                },
+                                                distanceLabelFor = viewModel::distanceLabelFor,
+                                                onActiveStreamChanged = { st ->
+                                                    if (st.id == jumpToLiveStreamId) jumpToLiveStreamId = ""
+                                                    viewModel.selectActiveStream(st)
+                                                },
+                                                onOpenLeftSettings = { homeTopTab = HomeTopFeedTab.SETTINGS },
+                                                onOpenRightProducts = { showRightProductsOverlay = true },
+                                                onSwitchToProductsFeed = { homeTopTab = HomeTopFeedTab.EXPLORE },
+                                                onOpenActiveStreams = { showActiveStreamsSheet = true },
+                                                onUploadReel = { showUploadReelSheet = true },
+                                                onToggleReelLike = { reelId ->
+                                                    reelsList = LocalAppStore.toggleReelLike(context, reelId)
+                                                },
+                                                onDeleteReel = { reelId ->
+                                                    reelsList = LocalAppStore.deleteReel(context, reelId)
+                                                    scope.launch { snackbarHostState.showSnackbar("تم حذف فيديو الريلز.") }
+                                                },
+                                                onOpenRatings = { st ->
+                                                    viewModel.selectActiveStream(st)
+                                                    showRatingsSheet = true
+                                                },
+                                                onShareStream = { st -> shareStreamTarget = st },
+                                                onOpenGoLive = attemptGoLive,
+                                                onAddOrRemoveFriend = { st ->
+                                                    if (!viewModel.isSignedIn) {
+                                                        promptSignInInSettings("سجّل الدخول بحساب Google لإضافة الأصدقاء.")
+                                                    } else if (st.sellerId in friendIds) {
+                                                        viewModel.removeFriend(st.sellerId)
+                                                    } else {
+                                                        viewModel.addFriend(st)
+                                                    }
+                                                },
+                                                onOpenBroadcasterCamera = { st ->
+                                                    viewModel.selectActiveStream(st)
+                                                    activeBroadcasterStream = st
+                                                },
+                                                onLike = { st ->
+                                                    toggleLikedStreamLocal(st.id)
+                                                    viewModel.sendLike(st)
+                                                },
+                                                onSendChat = viewModel::sendChat,
+                                                onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                                            )
+                                        }
+
+                                        HomeTopFeedTab.SETTINGS -> {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(Color(0xFFF6F6F6)),
+                                            ) {
+                                                Spacer(modifier = Modifier.statusBarsPadding().height(56.dp))
+                                                Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                                                    LeftSettingsRatingsPanel(
+                                                        friends = friends,
+                                                        userProfile = userProfile,
+                                                        sellerKyc = sellerKyc,
+                                                        userLocation = userLocation,
+                                                        hasCameraPermission = hasCameraPerm,
+                                                        hasAudioPermission = hasAudioPerm,
+                                                        hasLocationPermission = hasLocationPerm,
+                                                        isSignedIn = viewModel.isSignedIn,
+                                                        currentUserEmail = viewModel.currentUserEmail,
+                                                        fallbackUserName = displayProfileName,
+                                                        isBusy = isBusy,
+                                                        buyerOrderCount = buyerOrders.size,
+                                                        sellerOrderCount = sellerOrders.size,
+                                                        savedBroadcastCount = savedBroadcasts.size,
+                                                        favoriteCount = favoriteIds.size,
+                                                        activeStreamCount = activeSellerStreamCount,
+                                                        sellerRevenueMad = sellerRevenueMad,
+                                                        feedMode = feedMode,
+                                                        onChangeFeedMode = setFeedMode,
+                                                        onBackToLive = { homeTopTab = HomeTopFeedTab.FOLLOWING },
+                                                        onRequestPermissions = requestAllPermissions,
+                                                        onRefreshLocation = {
+                                                            if (hasLocationPerm) {
+                                                                refreshGpsLocation()
+                                                                scope.launch { snackbarHostState.showSnackbar("تم تحديث موقعك وترتيب البثوث القريبة أولاً.") }
+                                                            } else {
+                                                                requestAllPermissions()
+                                                            }
+                                                        },
+                                                        onRemoveFriend = viewModel::removeFriend,
+                                                        onOpenGoLive = attemptGoLive,
+                                                        onOpenSellerStudio = {
+                                                            if (!viewModel.isSignedIn) {
+                                                                promptSignInInSettings("سجّل الدخول بحساب Google لإدارة منتجاتك.")
+                                                            } else {
+                                                                showSellerStudioSheet = true
+                                                            }
+                                                        },
+                                                        onOpenKyc = {
+                                                            if (!viewModel.isSignedIn) {
+                                                                promptSignInInSettings("سجّل الدخول بحساب Google لتوثيق هويتك.")
+                                                            } else {
+                                                                kycMandatoryNotice = false
+                                                                showKycSheet = true
+                                                            }
+                                                        },
+                                                        onOpenOrders = {
+                                                            if (!viewModel.isSignedIn) {
+                                                                promptSignInInSettings("سجّل الدخول بحساب Google لعرض طلباتك ومبيعاتك.")
+                                                            } else {
+                                                                showOrdersSheet = true
+                                                            }
+                                                        },
+                                                        onOpenSavedArchive = {
+                                                            if (!viewModel.isSignedIn) {
+                                                                promptSignInInSettings("سجّل الدخول بحساب Google لعرض بثوثك المحفوظة.")
+                                                            } else {
+                                                                showSavedBroadcastsSheet = true
+                                                            }
+                                                        },
+                                                        onSaveProfile = { name, city, country, wa, deliv, fee, cur, role, lat, lng ->
+                                                            viewModel.saveProfile(name, city, country, wa, deliv, fee, cur, role, lat, lng)
+                                                        },
+                                                        onSelectLanguage = onSelectLanguage,
+                                                        onRequestMerchantSignIn = onRequestMerchantWizardOnAuth,
+                                                        onAuthSuccess = {
+                                                            homeTopTab = HomeTopFeedTab.FOLLOWING
+                                                        },
+                                                        onSignOut = {
+                                                            signOutUser(credentialManager, scope)
+                                                        },
+                                                        onOpenLoginSheet = {
+                                                            showTikTokLoginSheet = true
+                                                        },
+                                                        isEmbeddedInPager = true,
+                                                        walletCoins = walletState.coinBalance,
+                                                        onLockedWalletClick = notifyLockedWallet,
+                                                        onLockedPromoteClick = notifyLockedPromote,
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
 
-                                HomeTopFeedTab.FOR_YOU, HomeTopFeedTab.FOLLOWING -> {
-                                    val feedItems = if (homeTopTab == HomeTopFeedTab.FOLLOWING) followingStreams else streams
-                                    VerticalLiveFeedPane(
-                                        streams = feedItems,
-                                        initialStreamId = selectedStream.id,
-                                        currentUserId = viewModel.currentUserId,
-                                        friendIds = friendIds,
-                                        likedStreamIds = likedStreamIds,
-                                        activeProducts = activeProducts,
-                                        activeMessages = activeMessages,
-                                        localLikes = localLikes,
-                                        homeTopTab = homeTopTab,
-                                        onSelectTopTab = { tab ->
+                                // Unified persistent top bar synced with the 4 horizontal swipe pages
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .align(Alignment.TopCenter)
+                                        .background(if (isTopBarLight) Color.White else Color.Transparent),
+                                ) {
+                                    TikTokHomeTopTabsBar(
+                                        selectedTab = homeTopTab,
+                                        isLightTheme = isTopBarLight,
+                                        onSelectTab = { tab ->
+                                            jumpToLiveStreamId = ""
                                             homeTopTab = tab
-                                            if (tab == HomeTopFeedTab.EXPLORE) setFeedMode(FeedDisplayMode.PRODUCTS)
-                                            else setFeedMode(FeedDisplayMode.STREAMS)
-                                        },
-                                        distanceLabelFor = viewModel::distanceLabelFor,
-                                        onActiveStreamChanged = viewModel::selectActiveStream,
-                                        onOpenLeftSettings = { showSettingsOverlay = true },
-                                        onOpenRightProducts = { showRightProductsOverlay = true },
-                                        onSwitchToProductsFeed = { homeTopTab = HomeTopFeedTab.EXPLORE },
-                                        onOpenRatings = { st ->
-                                            viewModel.selectActiveStream(st)
-                                            showRatingsSheet = true
-                                        },
-                                        onShareStream = { st -> shareStreamTarget = st },
-                                        onOpenGoLive = attemptGoLive,
-                                        onAddOrRemoveFriend = { st ->
-                                            if (!viewModel.isSignedIn) {
-                                                promptSignInInSettings("سجّل الدخول بحساب Google لإضافة الأصدقاء.")
-                                            } else if (st.sellerId in friendIds) {
-                                                viewModel.removeFriend(st.sellerId)
-                                            } else {
-                                                viewModel.addFriend(st)
+                                            scope.launch {
+                                                homePagerState.animateScrollToPage(tab.ordinal.coerceIn(0, homeTabs.lastIndex))
                                             }
                                         },
-                                        onOpenBroadcasterCamera = { st ->
-                                            viewModel.selectActiveStream(st)
-                                            activeBroadcasterStream = st
+                                        onSearchClick = {
+                                            homeTopTab = HomeTopFeedTab.EXPLORE
+                                            productsSearchFocusTrigger += 1
                                         },
-                                        onLike = { st ->
-                                            toggleLikedStreamLocal(st.id)
-                                            viewModel.sendLike(st)
-                                        },
-                                        onSendChat = viewModel::sendChat,
-                                        onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                                        onLiveTvClick = { showActiveStreamsSheet = true },
                                     )
                                 }
                             }
@@ -534,8 +867,10 @@ fun LiveCommerceRootScreen(
                             onRemoveFriend = viewModel::removeFriend,
                             onOpenStream = { st ->
                                 viewModel.selectActiveStream(st)
-                                homeTopTab = HomeTopFeedTab.FOR_YOU
+                                jumpToLiveStreamId = st.id
+                                homeTopTab = HomeTopFeedTab.FOLLOWING
                                 selectedMainTab = MainNavTab.HOME
+                                setFeedMode(FeedDisplayMode.STREAMS)
                             },
                             onSignInClick = { showTikTokLoginSheet = true },
                         )
@@ -560,6 +895,9 @@ fun LiveCommerceRootScreen(
                             displayName = displayProfileName,
                             handle = displayHandle,
                             bio = onboardingData.bio,
+                            accountRole = userProfile?.accountRole ?: "BUYER",
+                            avatarFile = profileAvatarFile,
+                            bannerFile = profileBannerFile,
                             friendsCount = friends.size,
                             ordersCount = buyerOrders.size + sellerOrders.size,
                             totalLikes = totalLikesReceived,
@@ -580,19 +918,54 @@ fun LiveCommerceRootScreen(
                                 else showSavedBroadcastsSheet = true
                             },
                             onOpenFriends = { selectedMainTab = MainNavTab.FRIENDS },
+                            onExploreLiveClick = {
+                                selectedMainTab = MainNavTab.HOME
+                                setFeedMode(FeedDisplayMode.STREAMS)
+                            },
                             onOpenStream = { st ->
                                 viewModel.selectActiveStream(st)
-                                homeTopTab = HomeTopFeedTab.FOR_YOU
+                                jumpToLiveStreamId = st.id
+                                homeTopTab = HomeTopFeedTab.FOLLOWING
                                 selectedMainTab = MainNavTab.HOME
+                                setFeedMode(FeedDisplayMode.STREAMS)
                             },
                             onSaveNickname = { newNick ->
                                 LocalAppStore.saveNicknameAndComplete(context, newNick, viewModel.currentUserEmail)
                                 onboardingData = LocalAppStore.loadOnboardingData(context)
+                                viewModel.updateDisplayName(newNick)
                             },
                             onSaveBio = { newBio ->
                                 LocalAppStore.saveBio(context, newBio)
                                 onboardingData = LocalAppStore.loadOnboardingData(context)
                             },
+                            onUpdateAvatar = { uri ->
+                                val savedPath = LocalAppStore.savePickedProfileImage(context, uri, "avatar")
+                                if (savedPath != null) {
+                                    LocalAppStore.saveProfileAvatarPath(context, viewModel.currentUserId, savedPath)
+                                    profileAvatarFile = LocalAppStore.loadProfileAvatarFile(context, viewModel.currentUserId)
+                                    scope.launch { snackbarHostState.showSnackbar("تم تحديث صورة البروفيل بنجاح.") }
+                                } else {
+                                    scope.launch { snackbarHostState.showSnackbar("تعذر تحميل الصورة المختارة.") }
+                                }
+                            },
+                            onUpdateBanner = { uri ->
+                                val savedPath = LocalAppStore.savePickedProfileImage(context, uri, "banner")
+                                if (savedPath != null) {
+                                    LocalAppStore.saveProfileBannerPath(context, viewModel.currentUserId, savedPath)
+                                    profileBannerFile = LocalAppStore.loadProfileBannerFile(context, viewModel.currentUserId)
+                                    scope.launch { snackbarHostState.showSnackbar("تم حفظ خلفية الحساب بنجاح.") }
+                                } else {
+                                    scope.launch { snackbarHostState.showSnackbar("تعذر تحميل صورة الخلفية.") }
+                                }
+                            },
+                            onClearBanner = {
+                                LocalAppStore.clearProfileBanner(context, viewModel.currentUserId)
+                                profileBannerFile = null
+                                scope.launch { snackbarHostState.showSnackbar("تمت إزالة خلفية الحساب.") }
+                            },
+                            walletCoins = walletState.coinBalance,
+                            onLockedWalletClick = notifyLockedWallet,
+                            onLockedPromoteClick = notifyLockedPromote,
                         )
                     }
                 }
@@ -685,6 +1058,9 @@ fun LiveCommerceRootScreen(
                     showSettingsOverlay = false
                     showTikTokLoginSheet = true
                 },
+                walletCoins = walletState.coinBalance,
+                onLockedWalletClick = notifyLockedWallet,
+                onLockedPromoteClick = notifyLockedPromote,
             )
         }
 
@@ -707,10 +1083,31 @@ fun LiveCommerceRootScreen(
             )
         }
 
-        // Full-screen Moroccan Zellij splash overlay on app launch
-        ZellijSplashOverlay(
+        // Ultra-transparent glossy circular radial glass menu blooming from the bottom black "+" button
+        CreateRadialGlassMenu(
+            visible = showCreateChoiceSheet,
+            onDismiss = { showCreateChoiceSheet = false },
+            onGoLive = attemptGoLive,
+            onUploadReel = { showUploadReelSheet = true },
+            onUploadProduct = {
+                if (!viewModel.isSignedIn) {
+                    promptSignInInSettings("سجّل الدخول بحساب Google لإضافة منتجاتك.")
+                } else {
+                    showSellerStudioSheet = true
+                }
+            },
+        )
+
+        // Interactive animated MissLive Moroccan Zellij splash screen on app launch
+        MissLiveInteractiveSplash(
             visible = showZellijSplash,
-            onSkip = { showZellijSplash = false },
+            onFinish = { targetTab ->
+                if (targetTab != null) {
+                    selectedMainTab = MainNavTab.HOME
+                    homeTopTab = targetTab
+                }
+                showZellijSplash = false
+            },
         )
     }
 
@@ -878,6 +1275,16 @@ fun LiveCommerceRootScreen(
             stream = liveStream,
             products = activeProducts,
             chatMessages = activeMessages,
+            streamTapCount = getStreamTaps(liveStream.id),
+            hostTotalTaps = getHostTaps(liveStream.sellerId),
+            onRegisterTap = { delta -> registerLiveTap(liveStream, delta) },
+            giftsCatalog = giftsCatalog,
+            isGiftSoundMuted = giftSoundMuted,
+            wsServerUrl = giftWsServerUrl,
+            senderId = viewModel.currentUserId,
+            senderName = currentUserDisplayName,
+            onToggleGiftMute = toggleGiftMute,
+            onOpenGiftAdmin = { showGiftAdminSheet = true },
             onMinimize = { activeBroadcasterStream = null },
             onEndBroadcast = {
                 viewModel.endLiveStream(liveStream.id)
@@ -889,7 +1296,45 @@ fun LiveCommerceRootScreen(
             },
             onOpenSavedArchive = { showSavedBroadcastsSheet = true },
             onSendSellerChat = { text -> viewModel.sendChat(liveStream, text) },
+            onSendGift = { gift ->
+                viewModel.sendChat(liveStream, "🎁 أرسل هدية: ${gift.emoji} ${gift.titleAr} (${gift.titleEn})")
+                viewModel.sendLike(liveStream)
+            },
+            onShareStream = { shareStreamTarget = liveStream },
+            onUpdateBroadcastLocation = { lat, lng ->
+                viewModel.updateBroadcastLocation(liveStream, lat, lng)
+                activeBroadcasterStream = liveStream.copy(latitude = lat, longitude = lng)
+            },
             onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+        )
+    }
+
+    if (showGiftAdminSheet) {
+        GiftAdminDashboardSheet(
+            gifts = giftsCatalog,
+            wsServerUrl = giftWsServerUrl,
+            onSaveWsUrl = { url ->
+                giftWsServerUrl = url.trim()
+                LocalAppStore.saveGiftWsServerUrl(context, url.trim())
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        if (url.isBlank()) "تم تفعيل وضع البث المحلي الفوري." else "تم حفظ رابط WebSocket للغرفة."
+                    )
+                }
+            },
+            onUpsertGift = { updated ->
+                giftsCatalog = LocalAppStore.upsertGiftConfig(context, updated)
+                scope.launch { snackbarHostState.showSnackbar("تم حفظ بيانات «${updated.titleAr}» بنجاح.") }
+            },
+            onResetDefaults = {
+                giftsCatalog = LocalAppStore.resetGiftCatalog(context)
+                scope.launch { snackbarHostState.showSnackbar("تمت استعادة الهدايا الواقعية الـ 50 الافتراضية.") }
+            },
+            onPreviewGift = { previewGift ->
+                showGiftAdminSheet = false
+                giftPreviewRequest = System.nanoTime() to previewGift
+            },
+            onDismiss = { showGiftAdminSheet = false },
         )
     }
 
@@ -945,6 +1390,10 @@ fun LiveCommerceRootScreen(
             onDeleteProduct = { streamId, productId ->
                 viewModel.deleteProductFromStream(streamId, productId)
             },
+            onShareProduct = { st, prod ->
+                shareProductTarget = st to prod
+            },
+            allCategories = productCategories,
         )
     }
 
@@ -1039,11 +1488,67 @@ fun LiveCommerceRootScreen(
             onDismiss = { showOrdersSheet = false },
         )
     }
+
+    if (showActiveStreamsSheet) {
+        ActiveLiveStreamsSheet(
+            streams = streams,
+            distanceLabelFor = viewModel::distanceLabelFor,
+            onSelectStream = { st ->
+                viewModel.selectActiveStream(st)
+                jumpToLiveStreamId = st.id
+                selectedMainTab = MainNavTab.HOME
+                homeTopTab = HomeTopFeedTab.FOLLOWING
+                setFeedMode(FeedDisplayMode.STREAMS)
+            },
+            onStartOwnLive = attemptGoLive,
+            onDismiss = { showActiveStreamsSheet = false },
+        )
+    }
+
+    if (showUploadReelSheet) {
+        UploadReelBottomSheet(
+            ownerId = viewModel.currentUserId,
+            ownerName = displayProfileName,
+            allCategories = productCategories,
+            userLatitude = userLocation?.first ?: userProfile?.latitude,
+            userLongitude = userLocation?.second ?: userProfile?.longitude,
+            onManageCategories = { showCategoryManagerSheet = true },
+            onReelPublished = { newReel ->
+                reelsList = LocalAppStore.addReel(context, newReel)
+                showUploadReelSheet = false
+                jumpToLiveStreamId = ""
+                selectedMainTab = MainNavTab.HOME
+                homeTopTab = HomeTopFeedTab.FOR_YOU
+                setFeedMode(FeedDisplayMode.STREAMS)
+                scope.launch { snackbarHostState.showSnackbar("تم نشر فيديو الريلز بنجاح!") }
+            },
+            onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+            onDismiss = { showUploadReelSheet = false },
+        )
+    }
+
+    if (showCategoryManagerSheet) {
+        CategoryManagerBottomSheet(
+            categories = productCategories,
+            onUpsertCategory = { updatedCat ->
+                productCategories = LocalAppStore.upsertCategory(context, updatedCat)
+            },
+            onDeleteCategory = { catId ->
+                productCategories = LocalAppStore.deleteCategory(context, catId)
+            },
+            onResetDefaults = {
+                productCategories = LocalAppStore.resetCategories(context)
+            },
+            onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+            onDismiss = { showCategoryManagerSheet = false },
+        )
+    }
 }
 
 @Composable
 private fun VerticalLiveFeedPane(
     streams: List<LiveStream>,
+    reels: List<LocalAppStore.ReelVideoItem> = emptyList(),
     initialStreamId: String = "",
     currentUserId: String,
     friendIds: Set<String>,
@@ -1052,12 +1557,29 @@ private fun VerticalLiveFeedPane(
     activeMessages: List<ChatMessage>,
     localLikes: Map<String, Long>,
     homeTopTab: HomeTopFeedTab,
+    showTopBar: Boolean = true,
+    isPageVisible: Boolean = true,
+    walletCoins: Long = WalletDefaults.STARTER_COINS,
+    streamTapCountFor: (String) -> Long = { 0L },
+    hostTotalTapsFor: (String) -> Long = { 0L },
+    onRegisterStreamTap: (LiveStream, Long) -> Unit = { _, _ -> },
+    giftsCatalog: List<LiveGiftOption> = com.example.ui.components.LiveGiftCatalog.defaultGifts,
+    isGiftSoundMuted: Boolean = false,
+    wsServerUrl: String = "",
+    currentUserDisplayName: String = "مشاهد",
+    giftPreviewRequest: Pair<Long, LiveGiftOption>? = null,
+    onToggleGiftMute: () -> Unit = {},
+    onOpenGiftAdmin: () -> Unit = {},
     onSelectTopTab: (HomeTopFeedTab) -> Unit,
     distanceLabelFor: (LiveStream) -> String?,
     onActiveStreamChanged: (LiveStream) -> Unit,
     onOpenLeftSettings: () -> Unit,
     onOpenRightProducts: () -> Unit,
     onSwitchToProductsFeed: () -> Unit,
+    onOpenActiveStreams: () -> Unit,
+    onUploadReel: () -> Unit,
+    onToggleReelLike: (String) -> Unit,
+    onDeleteReel: (String) -> Unit,
     onOpenRatings: (LiveStream) -> Unit,
     onShareStream: (LiveStream) -> Unit,
     onOpenGoLive: () -> Unit,
@@ -1067,24 +1589,30 @@ private fun VerticalLiveFeedPane(
     onSendChat: (LiveStream, String) -> Unit,
     onNotify: (String) -> Unit,
 ) {
-    val startIndex = remember(streams, initialStreamId) {
-        if (initialStreamId.isBlank()) 0
-        else streams.indexOfFirst { it.id == initialStreamId }.coerceAtLeast(0)
+    val totalCount = reels.size + streams.size
+    val startIndex = remember(streams, reels, initialStreamId) {
+        if (initialStreamId.isBlank() || reels.isNotEmpty()) 0
+        else (streams.indexOfFirst { it.id == initialStreamId }.coerceAtLeast(0))
     }
-    val verticalPagerState = rememberPagerState(initialPage = startIndex, pageCount = { streams.size })
+    val verticalPagerState = rememberPagerState(initialPage = startIndex, pageCount = { totalCount.coerceAtLeast(1) })
 
-    LaunchedEffect(initialStreamId, streams) {
-        if (initialStreamId.isNotBlank()) {
+    LaunchedEffect(initialStreamId, streams, reels.size) {
+        if (initialStreamId.isNotBlank() && reels.isEmpty()) {
             val targetIdx = streams.indexOfFirst { it.id == initialStreamId }
             if (targetIdx >= 0 && targetIdx != verticalPagerState.currentPage) {
                 verticalPagerState.scrollToPage(targetIdx)
             }
+        } else if (reels.isNotEmpty() && initialStreamId.isBlank() && verticalPagerState.currentPage >= reels.size) {
+            verticalPagerState.scrollToPage(0)
         }
     }
 
-    LaunchedEffect(verticalPagerState, streams) {
+    LaunchedEffect(verticalPagerState, streams, reels.size) {
         snapshotFlow { verticalPagerState.currentPage }.collect { idx ->
-            streams.getOrNull(idx)?.let(onActiveStreamChanged)
+            val streamIdx = idx - reels.size
+            if (streamIdx >= 0) {
+                streams.getOrNull(streamIdx)?.let(onActiveStreamChanged)
+            }
         }
     }
 
@@ -1092,43 +1620,72 @@ private fun VerticalLiveFeedPane(
         VerticalPager(
             state = verticalPagerState,
             beyondViewportPageCount = 1,
-            key = { page -> streams.getOrNull(page)?.id ?: page },
+            key = { page ->
+                if (page < reels.size) "reel_${reels[page].id}"
+                else streams.getOrNull(page - reels.size)?.id ?: "page_$page"
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("vertical_live_pager"),
         ) { page ->
-            val stream = streams[page]
-            LiveStreamFullScreenCard(
-                stream = stream,
-                isOwner = stream.sellerId == currentUserId && !stream.previewOnly,
-                isFriend = stream.sellerId in friendIds,
-                isLiked = stream.id in likedStreamIds,
-                showSwipeHint = page == 0,
-                distanceLabel = distanceLabelFor(stream),
-                featuredProduct = activeProducts.firstOrNull(),
-                productCount = activeProducts.size,
-                chatMessages = activeMessages,
-                likeCount = localLikes[stream.id] ?: stream.likeCount,
-                onOpenRightProducts = onOpenRightProducts,
-                onOpenRatings = { onOpenRatings(stream) },
-                onShareStream = { onShareStream(stream) },
-                onAddOrRemoveFriend = { onAddOrRemoveFriend(stream) },
-                onOpenBroadcasterCamera = { onOpenBroadcasterCamera(stream) },
-                onLike = { onLike(stream) },
-                onSendChat = { text -> onSendChat(stream, text) },
-                onNotify = onNotify,
-            )
+            if (page < reels.size) {
+                val reel = reels[page]
+                ReelVideoFullScreenCard(
+                    reel = reel,
+                    canDelete = reel.ownerId == currentUserId || reel.ownerId == "guest",
+                    isActivePage = isPageVisible && verticalPagerState.currentPage == page,
+                    onToggleLike = { onToggleReelLike(reel.id) },
+                    onUploadAnother = onUploadReel,
+                    onDelete = { onDeleteReel(reel.id) },
+                    onLockedPromoteClick = { onNotify(WalletDefaults.PROMOTION_LOCKED_MESSAGE_AR) },
+                )
+            } else {
+                val stream = streams[(page - reels.size).coerceIn(0, (streams.size - 1).coerceAtLeast(0))]
+                LiveStreamFullScreenCard(
+                    stream = stream,
+                    isOwner = stream.sellerId == currentUserId && !stream.previewOnly,
+                    isFriend = stream.sellerId in friendIds,
+                    isLiked = stream.id in likedStreamIds,
+                    showSwipeHint = page == reels.size && page == 0,
+                    distanceLabel = distanceLabelFor(stream),
+                    featuredProduct = activeProducts.firstOrNull(),
+                    productCount = activeProducts.size,
+                    chatMessages = activeMessages,
+                    likeCount = localLikes[stream.id] ?: stream.likeCount,
+                    onOpenRightProducts = onOpenRightProducts,
+                    onOpenRatings = { onOpenRatings(stream) },
+                    onShareStream = { onShareStream(stream) },
+                    onAddOrRemoveFriend = { onAddOrRemoveFriend(stream) },
+                    onOpenBroadcasterCamera = { onOpenBroadcasterCamera(stream) },
+                    onLike = { onLike(stream) },
+                    onSendChat = { text -> onSendChat(stream, text) },
+                    onNotify = onNotify,
+                    walletCoins = walletCoins,
+                    streamTapCount = streamTapCountFor(stream.id),
+                    hostTotalTaps = hostTotalTapsFor(stream.sellerId),
+                    onRegisterTap = { delta -> onRegisterStreamTap(stream, delta) },
+                    giftsCatalog = giftsCatalog,
+                    isGiftSoundMuted = isGiftSoundMuted,
+                    wsServerUrl = wsServerUrl,
+                    senderId = currentUserId,
+                    senderName = currentUserDisplayName,
+                    giftPreviewRequest = if (page == verticalPagerState.currentPage) giftPreviewRequest else null,
+                    onToggleGiftMute = onToggleGiftMute,
+                    onOpenGiftAdmin = onOpenGiftAdmin,
+                )
+            }
         }
 
-        // Exact TikTok Top Bar floating cleanly over the full-bleed stream
-        TikTokHomeTopTabsBar(
-            selectedTab = homeTopTab,
-            isLightTheme = false,
-            onSelectTab = onSelectTopTab,
-            onSearchClick = onSwitchToProductsFeed,
-            onLiveTvClick = onOpenGoLive,
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
+        if (showTopBar) {
+            TikTokHomeTopTabsBar(
+                selectedTab = homeTopTab,
+                isLightTheme = false,
+                onSelectTab = onSelectTopTab,
+                onSearchClick = onSwitchToProductsFeed,
+                onLiveTvClick = onOpenActiveStreams,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
     }
 }
 
@@ -1152,14 +1709,45 @@ private fun LiveStreamFullScreenCard(
     onLike: () -> Unit,
     onSendChat: (String) -> Unit,
     onNotify: (String) -> Unit,
+    walletCoins: Long = WalletDefaults.STARTER_COINS,
+    streamTapCount: Long = 0L,
+    hostTotalTaps: Long = 0L,
+    onRegisterTap: (delta: Long) -> Unit = {},
+    giftsCatalog: List<LiveGiftOption> = com.example.ui.components.LiveGiftCatalog.defaultGifts,
+    isGiftSoundMuted: Boolean = false,
+    wsServerUrl: String = "",
+    senderId: String = "guest",
+    senderName: String = "مشاهد",
+    giftPreviewRequest: Pair<Long, LiveGiftOption>? = null,
+    onToggleGiftMute: () -> Unit = {},
+    onOpenGiftAdmin: () -> Unit = {},
 ) {
-    val context = LocalContext.current
     val appLanguage = LocalAppLanguage.current
     val s = LocalAppStrings.current
-    var chatDraft by remember(stream.id) { mutableStateOf("") }
-    var showChatComposer by remember(stream.id) { mutableStateOf(false) }
+    var hideOverlayButtons by remember(stream.id) { mutableStateOf(false) }
+    var showCommentsSheet by remember(stream.id) { mutableStateOf(false) }
+    var activeGiftBanner by remember(stream.id) { mutableStateOf<String?>(null) }
     var showHeartBurst by remember { mutableStateOf(false) }
     var isSaved by remember(stream.id) { mutableStateOf(false) }
+    var cardSize by remember { mutableStateOf(IntSize.Zero) }
+    var lastTapDownTimeMs by remember(stream.id) { mutableStateOf(0L) }
+
+    val tapController = rememberLiveTapController(
+        streamId = stream.id,
+        hostTotalTaps = hostTotalTaps,
+        onRegisterTap = onRegisterTap,
+    )
+    val giftRoom = rememberLiveGiftRoomController(
+        roomId = stream.id,
+        userId = senderId,
+        wsServerUrl = wsServerUrl,
+        giftsCatalog = giftsCatalog,
+    )
+
+    LaunchedEffect(giftPreviewRequest?.first) {
+        val req = giftPreviewRequest ?: return@LaunchedEffect
+        giftRoom.enqueueGift("admin_preview", "معاينة الإدارة", req.second)
+    }
 
     LaunchedEffect(showHeartBurst) {
         if (showHeartBurst) {
@@ -1168,17 +1756,42 @@ private fun LiveStreamFullScreenCard(
         }
     }
 
+    LaunchedEffect(activeGiftBanner) {
+        if (activeGiftBanner != null) {
+            delay(2500)
+            activeGiftBanner = null
+        }
+    }
+
+    val textShadow = remember {
+        Shadow(
+            color = Color.Black.copy(alpha = 0.85f),
+            offset = Offset(1f, 2f),
+            blurRadius = 6f,
+        )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianBg)
+            .onSizeChanged { cardSize = it }
             .pointerInput(stream.id) {
-                detectTapGestures(
-                    onDoubleTap = {
-                        showHeartBurst = true
-                        onLike()
+                // Zero-latency instant tap registration for TikTok-style rapid tapping
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val downTime = System.currentTimeMillis()
+                    val up = waitForUpOrCancellation()
+                    if (up != null && !up.isConsumed) {
+                        val tapPos = up.position
+                        tapController.onTapAt(tapPos, 1L)
+                        if (downTime - lastTapDownTimeMs in 1..300L) {
+                            showHeartBurst = true
+                            onLike()
+                        }
+                        lastTapDownTimeMs = downTime
                     }
-                )
+                }
             },
     ) {
         Image(
@@ -1188,18 +1801,18 @@ private fun LiveStreamFullScreenCard(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Subtle TikTok-style top & bottom gradients so white labels & action rail stay razor-sharp
+        // Subtle TikTok-style top & bottom gradients so white labels & floating text comments stay razor-sharp
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0.0f to Color.Black.copy(alpha = 0.50f),
+                            0.0f to Color.Black.copy(alpha = 0.45f),
                             0.18f to Color.Transparent,
-                            0.56f to Color.Transparent,
-                            0.84f to Color.Black.copy(alpha = 0.62f),
-                            1.0f to Color.Black.copy(alpha = 0.88f),
+                            0.55f to Color.Transparent,
+                            0.84f to Color.Black.copy(alpha = 0.58f),
+                            1.0f to Color.Black.copy(alpha = 0.86f),
                         )
                     )
                 ),
@@ -1220,8 +1833,29 @@ private fun LiveStreamFullScreenCard(
             )
         }
 
-        // Subtle TikTok swipe-up hint matching Screenshot 020834 ("مرر للأعلى للمزيد")
-        if (showSwipeHint && !showChatComposer) {
+        // Floating Gift Celebration Banner (when sent from inside Comments -> Gifts)
+        AnimatedVisibility(
+            visible = activeGiftBanner != null,
+            enter = scaleIn(tween(180)) + fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 64.dp),
+        ) {
+            Text(
+                text = activeGiftBanner.orEmpty(),
+                style = TextStyle(
+                    color = GoldAccent,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    shadow = textShadow,
+                ),
+            )
+        }
+
+        // Subtle TikTok swipe-up hint
+        if (showSwipeHint && !hideOverlayButtons) {
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -1244,14 +1878,64 @@ private fun LiveStreamFullScreenCard(
             }
         }
 
-        // Bottom TikTok Overlay: Left Action Rail + Right Caption (RTL layout matching Screenshot 020834!)
+        // Hide / Show Overlay Buttons Toggle (always accessible so user can restore controls anytime)
+        IconButton(
+            onClick = { hideOverlayButtons = !hideOverlayButtons },
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 56.dp, end = 10.dp)
+                .size(48.dp)
+                .testTag("live_toggle_overlay_btn"),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.42f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (hideOverlayButtons) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                    contentDescription = if (hideOverlayButtons) "إظهار الأزرار" else "إخفاء الأزرار",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+
+        // Top-Start Live Host Tap Count & Level HUD + Rapid Combo Pill
+        AnimatedVisibility(
+            visible = !hideOverlayButtons,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .statusBarsPadding()
+                .padding(top = 56.dp, start = 12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LiveHostTapLevelHud(
+                    streamTapCount = streamTapCount,
+                    hostTotalTaps = hostTotalTaps,
+                    isHostView = isOwner,
+                    onClickInfo = {
+                        val info = computeHostLevel(hostTotalTaps)
+                        val rem = (info.nextMilestoneTarget - hostTotalTaps).coerceAtLeast(0L)
+                        onNotify("التكبيسات: $streamTapCount • المستوى ${info.level} (${info.titleAr}) — باقي $rem تكبيسة للاحتفالية (${info.nextMilestoneTarget})")
+                    },
+                )
+                LiveTapComboPill(comboCount = tapController.comboCount)
+            }
+        }
+
+        // Bottom Overlay: Pure Floating Text Comments + Seller Caption + Toggleable Side Action Rail
         CompositionLocalProvider(LocalLayoutDirection provides appLanguage.layoutDirection) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
-                    .imePadding()
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
@@ -1259,299 +1943,324 @@ private fun LiveStreamFullScreenCard(
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    // Seller Info + Live Description + Hashtags + Pinned Product Pill
+                    // Left/Start info + pure text comments over video
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .padding(end = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        // Subtle live chat lines when user opened chat
-                        if (showChatComposer && chatMessages.isNotEmpty()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                chatMessages.takeLast(3).forEach { msg ->
+                        // Bottom live comments strip — reacts live with glow & gift line whenever a gift appears!
+                        LiveFloatingCommentsOverlay(
+                            messages = chatMessages,
+                            maxVisible = 4,
+                            activeGift = giftRoom.activeEvent,
+                        )
+
+                        AnimatedVisibility(visible = !hideOverlayButtons, enter = fadeIn(), exit = fadeOut()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                // Compact Pinned Product chip (TikTok Shop style)
+                                if (featuredProduct != null) {
                                     Surface(
-                                        color = if (msg.sellerMessage) TikTokPink.copy(alpha = 0.42f) else Color.Black.copy(alpha = 0.48f),
-                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color.Black.copy(alpha = 0.50f),
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.25f)),
+                                        modifier = Modifier
+                                            .clickable(onClick = onOpenRightProducts)
+                                            .testTag("pinned_product_card"),
                                     ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.ShoppingBag,
+                                                contentDescription = "المنتجات",
+                                                tint = TikTokCyan,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Text(
+                                                text = "${featuredProduct.name} • ${featuredProduct.price.toInt()} ${AppCatalog.currencySymbol(featuredProduct.currency)}",
+                                                color = Color.White,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // Seller Handle + Verified + LIVE status
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = stream.sellerName,
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.clickable(onClick = onOpenRatings),
+                                    )
+                                    if (stream.sellerVerified) {
+                                        VerifiedSellerBadge()
+                                    }
+                                    if (!stream.previewOnly) {
+                                        Surface(color = TikTokPink, shape = RoundedCornerShape(4.dp)) {
+                                            Text(
+                                                text = "مباشر",
+                                                color = Color.White,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // Title & Hashtags
+                                Text(
+                                    text = buildString {
+                                        append(stream.title)
+                                        append("  #${stream.category.replace(" ", "_")}  #${stream.sellerCity.replace(" ", "_")}")
+                                        if (!distanceLabel.isNullOrBlank()) append("  • $distanceLabel")
+                                    },
+                                    style = TextStyle(
+                                        color = Color.White.copy(alpha = 0.94f),
+                                        fontSize = 13.sp,
+                                        lineHeight = 18.sp,
+                                        shadow = textShadow,
+                                    ),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+
+                                if (stream.deliveryInCity) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.LocalShipping,
+                                            contentDescription = null,
+                                            tint = EmeraldVerified,
+                                            modifier = Modifier.size(14.dp),
+                                        )
                                         Text(
-                                            text = "${msg.senderName}: ${msg.text}",
-                                            color = Color.White,
-                                            fontSize = 12.sp,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            text = "توصيل سريع داخل ${stream.sellerCity} (${stream.deliveryFeeMad.toInt()} ${AppCatalog.currencySymbol(stream.currency)})",
+                                            color = EmeraldVerified,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
                                         )
                                     }
                                 }
                             }
                         }
-
-                        // Compact Pinned Product chip (TikTok Shop style)
-                        if (featuredProduct != null) {
-                            Surface(
-                                color = Color.Black.copy(alpha = 0.52f),
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.25f)),
-                                modifier = Modifier
-                                    .clickable(onClick = onOpenRightProducts)
-                                    .testTag("pinned_product_card"),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.ShoppingBag,
-                                        contentDescription = "المنتجات",
-                                        tint = TikTokCyan,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Text(
-                                        text = "${featuredProduct.name} • ${featuredProduct.price.toInt()} ${AppCatalog.currencySymbol(featuredProduct.currency)}",
-                                        color = Color.White,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-
-                        // Seller Handle + Verified + LIVE status
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = stream.sellerName,
-                                color = Color.White,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (stream.sellerVerified) {
-                                VerifiedSellerBadge()
-                            }
-                            if (!stream.previewOnly) {
-                                Surface(color = TikTokPink, shape = RoundedCornerShape(4.dp)) {
-                                    Text(
-                                        text = "مباشر",
-                                        color = Color.White,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                                    )
-                                }
-                            }
-                        }
-
-                        // Title & Hashtags matching TikTok caption style
-                        Text(
-                            text = buildString {
-                                append(stream.title)
-                                append("  #${stream.category.replace(" ", "_")}  #${stream.sellerCity.replace(" ", "_")}")
-                                if (!distanceLabel.isNullOrBlank()) append("  • $distanceLabel")
-                            },
-                            color = Color.White.copy(alpha = 0.94f),
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-
-                        if (stream.deliveryInCity) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.LocalShipping,
-                                    contentDescription = null,
-                                    tint = EmeraldVerified,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = "توصيل سريع داخل ${stream.sellerCity} (${stream.deliveryFeeMad.toInt()} ${AppCatalog.currencySymbol(stream.currency)})",
-                                    color = EmeraldVerified,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
                     }
 
-                    // Exact TikTok Vertical Action Rail (Left side in RTL matching Screenshot 020834!)
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.padding(bottom = 2.dp),
-                    ) {
-                        // Avatar with Pink "+" Follow/Friend Badge
-                        Box(
-                            modifier = Modifier
-                                .size(width = 50.dp, height = 58.dp)
-                                .clickable(onClick = onAddOrRemoveFriend)
-                                .testTag("add_friend_button_${stream.id}"),
-                            contentAlignment = Alignment.TopCenter,
+                    // Toggleable TikTok Vertical Action Rail (hidden when hideOverlayButtons is active)
+                    AnimatedVisibility(visible = !hideOverlayButtons, enter = fadeIn(), exit = fadeOut()) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(bottom = 86.dp),
                         ) {
-                            Image(
-                                painter = painterResource(coverDrawableFor(stream.coverKey)),
-                                contentDescription = stream.sellerName,
-                                contentScale = ContentScale.Crop,
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 50.dp, height = 58.dp)
+                                    .clickable(onClick = onAddOrRemoveFriend)
+                                    .testTag("add_friend_button_${stream.id}"),
+                                contentAlignment = Alignment.TopCenter,
+                            ) {
+                                Image(
+                                    painter = painterResource(coverDrawableFor(stream.coverKey)),
+                                    contentDescription = stream.sellerName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .border(1.5.dp, Color.White, CircleShape),
+                                )
+                                if (!isOwner) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isFriend) EmeraldVerified else TikTokPink),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isFriend) Icons.Filled.Check else Icons.Filled.Add,
+                                            contentDescription = if (isFriend) "صديق" else "متابعة",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                }
+                            }
+
+                            RailActionButton(
+                                icon = Icons.Filled.Favorite,
+                                tint = if (isLiked) TikTokPink else Color.White,
+                                label = "$likeCount",
+                                onClick = onLike,
+                                testTag = "live_like_button",
+                            )
+
+                            // Quick thumb-friendly MissLive Coin Tap button ("تكبيس")
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clickable {
+                                        val origin = if (cardSize.width > 0 && cardSize.height > 0) {
+                                            Offset(cardSize.width * 0.50f, cardSize.height * 0.58f)
+                                        } else {
+                                            Offset.Zero
+                                        }
+                                        tapController.onTapAt(origin, 1L)
+                                    }
+                                    .testTag("live_rail_tap_coin_button"),
+                            ) {
+                                Image(
+                                    painter = painterResource(id = com.example.R.drawable.ic_misslive_coin),
+                                    contentDescription = "تكبيس عملة MissLive",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(34.dp),
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = formatTapCountCompact(streamTapCount),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = GoldAccent,
+                                )
+                            }
+
+                            RailActionButton(
+                                icon = Icons.Filled.Bookmark,
+                                tint = if (isSaved) GoldAccent else Color.White,
+                                label = if (productCount > 0) "$productCount" else "حفظ",
+                                onClick = {
+                                    isSaved = !isSaved
+                                    onNotify(if (isSaved) "تم حفظ البث في مفضلتك." else "تمت إزالة الحفظ.")
+                                },
+                                testTag = "live_rail_bookmark_button",
+                            )
+
+                            RailActionButton(
+                                icon = Icons.Filled.Share,
+                                tint = Color.White,
+                                label = s.shareLabel,
+                                onClick = onShareStream,
+                                testTag = "live_rail_share_button",
+                            )
+
+                            if (isOwner) {
+                                RailActionButton(
+                                    icon = Icons.Filled.Videocam,
+                                    tint = EmeraldVerified,
+                                    label = "كاميرتي",
+                                    onClick = onOpenBroadcasterCamera,
+                                    testTag = "live_rail_my_camera_button",
+                                )
+                            }
+
+                            Box(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(CircleShape)
-                                    .border(1.5.dp, Color.White, CircleShape),
-                            )
-                            if (!isOwner) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isFriend) EmeraldVerified else TikTokPink),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = if (isFriend) Icons.Filled.Check else Icons.Filled.Add,
-                                        contentDescription = if (isFriend) "صديق" else "متابعة",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                }
+                                    .background(Color(0xFF1E1E22))
+                                    .border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                                    .clickable(onClick = onOpenRightProducts)
+                                    .testTag("live_rail_products_button"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ShoppingBag,
+                                    contentDescription = s.productsLabel,
+                                    tint = TikTokCyan,
+                                    modifier = Modifier.size(22.dp),
+                                )
                             }
                         }
-
-                        // Heart (Like)
-                        RailActionButton(
-                            icon = Icons.Filled.Favorite,
-                            tint = if (isLiked) TikTokPink else Color.White,
-                            label = "$likeCount",
-                            onClick = onLike,
-                            testTag = "live_like_button",
-                        )
-
-                        // Comment Bubble (opens live chat composer)
-                        RailActionButton(
-                            icon = Icons.Filled.ChatBubble,
-                            tint = Color.White,
-                            label = "${chatMessages.size}",
-                            onClick = { showChatComposer = !showChatComposer },
-                            testTag = "live_rail_chat_toggle",
-                        )
-
-                        // Bookmark / Save Stream
-                        RailActionButton(
-                            icon = Icons.Filled.Bookmark,
-                            tint = if (isSaved) GoldAccent else Color.White,
-                            label = if (productCount > 0) "$productCount" else "حفظ",
-                            onClick = {
-                                isSaved = !isSaved
-                                onNotify(if (isSaved) "تم حفظ البث في مفضلتك." else "تمت إزالة الحفظ.")
-                            },
-                            testTag = "live_rail_bookmark_button",
-                        )
-
-                        // Share Arrow
-                        RailActionButton(
-                            icon = Icons.Filled.Share,
-                            tint = Color.White,
-                            label = s.shareLabel,
-                            onClick = onShareStream,
-                            testTag = "live_rail_share_button",
-                        )
-
-                        if (isOwner) {
-                            RailActionButton(
-                                icon = Icons.Filled.Videocam,
-                                tint = EmeraldVerified,
-                                label = "كاميرتي",
-                                onClick = onOpenBroadcasterCamera,
-                                testTag = "live_rail_my_camera_button",
-                            )
-                        }
-
-                        // Bottom spinning/rounded Seller Product Disc (opens Stream Products!)
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF1E1E22))
-                                .border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
-                                .clickable(onClick = onOpenRightProducts)
-                                .testTag("live_rail_products_button"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.ShoppingBag,
-                                contentDescription = s.productsLabel,
-                                tint = TikTokCyan,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
                     }
                 }
 
-                // Expandable Live Chat Input Bar (clean TikTok style, only visible when tapped!)
-                AnimatedVisibility(visible = showChatComposer) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        TextField(
-                            value = chatDraft,
-                            onValueChange = { if (it.length <= 240) chatDraft = it },
-                            placeholder = {
-                                Text(
-                                    text = s.chatPlaceholder,
-                                    fontSize = 13.sp,
-                                    color = Color.White.copy(alpha = 0.7f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(999.dp),
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = Color.Black.copy(alpha = 0.78f),
-                                unfocusedContainerColor = Color.Black.copy(alpha = 0.62f),
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent,
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("live_chat_input"),
-                        )
-                        IconButton(
-                            onClick = {
-                                if (chatDraft.isNotBlank()) {
-                                    onSendChat(chatDraft)
-                                    chatDraft = ""
-                                }
-                            },
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(TikTokPink)
-                                .testTag("live_chat_send_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Send,
-                                contentDescription = "إرسال رسالة",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
+                // Interactive Liquid Sea-Wave Comments Bar pinned at the bottom with inline All Gifts button
+                com.example.ui.components.LiveSeaWaveCommentsBar(
+                    isBroadcaster = isOwner,
+                    giftsCount = giftsCatalog.size,
+                    activitySignal = streamTapCount + chatMessages.size.toLong() + (giftRoom.activeEvent?.comboCount?.toLong() ?: 0L),
+                    activeGift = giftRoom.activeEvent,
+                    onSendComment = { text -> onSendChat(text) },
+                    onOpenAllGifts = { showCommentsSheet = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding(),
+                )
             }
         }
+
+        // Flying tap coins, level-up banner, and 100 / 500 / 1000 milestone celebrations
+        LiveTapCoinParticlesLayer(
+            particles = tapController.particles,
+            frameTimeMs = tapController.frameTimeMs,
+            modifier = Modifier.fillMaxSize(),
+        )
+        LiveTapLevelUpBanner(
+            levelInfo = tapController.levelUpBanner,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 116.dp),
+        )
+        LiveTapMilestoneOverlay(
+            milestone = tapController.activeMilestone,
+            modifier = Modifier.fillMaxSize(),
+        )
+        LiveGiftEffectOverlay(
+            event = giftRoom.activeEvent,
+            queuedCount = giftRoom.queuedCount,
+            pendingQueue = giftRoom.pendingQueue,
+            isMuted = isGiftSoundMuted,
+            onToggleMute = onToggleGiftMute,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+
+    if (showCommentsSheet) {
+        LiveCommentsAndGiftsSheet(
+            streamTitle = stream.title,
+            messages = chatMessages,
+            isBroadcaster = isOwner,
+            onDismiss = { showCommentsSheet = false },
+            onSendChat = onSendChat,
+            onSendGift = { gift ->
+                onSendChat("🎁 أرسل هدية: ${gift.emoji} ${gift.titleAr} (${gift.titleEn}) • ${gift.coinsCost} ${WalletDefaults.COIN_LABEL_AR}")
+                onLike()
+                activeGiftBanner = "${gift.emoji} ${gift.titleAr}!"
+                giftRoom.enqueueGift(senderId, senderName, gift)
+                showCommentsSheet = false
+            },
+            onShareStream = onShareStream,
+            walletCoins = walletCoins,
+            giftsCatalog = giftsCatalog,
+            isSoundMuted = isGiftSoundMuted,
+            socketStatus = giftRoom.socketStatus,
+            onToggleMute = onToggleGiftMute,
+            onOpenAdminPanel = {
+                showCommentsSheet = false
+                onOpenGiftAdmin()
+            },
+            initialShowGiftsDrawer = true,
+        )
     }
 }
 

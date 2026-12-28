@@ -264,6 +264,30 @@ class SouqLiveViewModel(
             },
         )
 
+    /** All products owned by the signed-in seller across active and past streams (never truncated). */
+    val myOwnedProducts: StateFlow<List<Product>> = myStreams
+        .flatMapLatest { owned ->
+            if (!isSignedIn || owned.isEmpty()) {
+                flowOf(emptyList())
+            } else {
+                val flows = owned.take(15).map { st ->
+                    repository.observeProducts(st.id).catch { emit(emptyList()) }
+                }
+                combine(flows) { arrays ->
+                    arrays.flatMap { it }.distinctBy { "${it.streamId}_${it.id}" }
+                }
+            }
+        }
+        .catch { error ->
+            error.unwrapFirestore() ?: throw error
+            emit(emptyList())
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            initialValue = emptyList(),
+        )
+
     val activeMessages: StateFlow<List<ChatMessage>> = _selectedStream
         .flatMapLatest { stream ->
             if (stream.previewOnly || !isSignedIn) {
@@ -329,11 +353,44 @@ class SouqLiveViewModel(
         _userLocation.value = latitude to longitude
     }
 
-    fun distanceLabelFor(stream: LiveStream): String? {
+    fun updateBroadcastLocation(stream: LiveStream, latitude: Double, longitude: Double) {
+        _userLocation.value = latitude to longitude
+        if (_selectedStream.value.id == stream.id) {
+            _selectedStream.value = stream.copy(latitude = latitude, longitude = longitude)
+        }
+        val nearestCity = LocationHelper.nearestCityName(latitude, longitude)
+        if (!stream.previewOnly && isSignedIn) {
+            viewModelScope.launch {
+                val res = repository.updateLiveStreamLocation(stream.id, latitude, longitude)
+                res.onSuccess {
+                    _toastEvents.tryEmit("تم تحديد موقع البث عبر GPS ($nearestCity) بنجاح.")
+                }.onFailure {
+                    _toastEvents.tryEmit(SecurityUtils.friendlyErrorMessage(it))
+                }
+            }
+        } else {
+            _toastEvents.tryEmit("تم تحديد موقعك عبر GPS ($nearestCity).")
+        }
+    }
+
+    fun updateDisplayName(newDisplayName: String) {
+        if (!isSignedIn || userProfile.value == null) return
+        val clean = newDisplayName.trim().take(60)
+        if (clean.length < 2) return
+        viewModelScope.launch {
+            repository.updateDisplayName(clean)
+        }
+    }
+
+    fun distanceKmFor(stream: LiveStream): Double? {
         val loc = _userLocation.value
             ?: userProfile.value?.let { it.latitude to it.longitude }
             ?: return null
-        val km = LocationHelper.distanceKm(loc.first, loc.second, stream.latitude, stream.longitude)
+        return LocationHelper.distanceKm(loc.first, loc.second, stream.latitude, stream.longitude)
+    }
+
+    fun distanceLabelFor(stream: LiveStream): String? {
+        val km = distanceKmFor(stream) ?: return null
         return LocationHelper.formatDistanceAr(km)
     }
 

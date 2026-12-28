@@ -1,7 +1,15 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +42,6 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -47,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -56,7 +64,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.TikTokCyan
 import com.example.ui.theme.TikTokDarkBar
 import com.example.ui.theme.TikTokDivider
 import com.example.ui.theme.TikTokInk
@@ -72,9 +79,10 @@ enum class MainNavTab {
 }
 
 enum class HomeTopFeedTab(val labelAr: String) {
-    FOR_YOU("لك"),
-    FOLLOWING("أتابعه"),
-    EXPLORE("المنتجات"),
+    EXPLORE("المتجر"),
+    FOR_YOU("ريلز"),
+    FOLLOWING("البث"),
+    SETTINGS("الإعدادات"),
 }
 
 /**
@@ -139,7 +147,36 @@ fun TikTokBottomNavBar(
                     modifier = Modifier.weight(1f),
                 )
 
-                // Center TikTok Glowing Cyan/Pink Create / Go-Live "+" button
+                // Center Pure Black Create / Go-Live "+" button with continuous smooth motion
+                val navInfiniteTransition = rememberInfiniteTransition(label = "black_create_btn_anim")
+                val pillScale by navInfiniteTransition.animateFloat(
+                    initialValue = 0.94f,
+                    targetValue = 1.08f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "pill_scale",
+                )
+                val iconAngle by navInfiniteTransition.animateFloat(
+                    initialValue = -7f,
+                    targetValue = 7f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "icon_angle",
+                )
+                val ringProgress by navInfiniteTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 1500, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart,
+                    ),
+                    label = "ring_progress",
+                )
+
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -148,41 +185,53 @@ fun TikTokBottomNavBar(
                         .testTag("nav_create_live_button"),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(modifier = Modifier.size(width = 48.dp, height = 30.dp)) {
-                        // Cyan offset pill (left in visual coordinates)
-                        Box(
+                    // Subtle monochrome expanding pulse ring behind the pure black button
+                    Box(
+                        modifier = Modifier
+                            .size(width = 42.dp, height = 30.dp)
+                            .graphicsLayer {
+                                val s = 1f + (ringProgress * 0.28f)
+                                scaleX = s
+                                scaleY = s
+                                alpha = (1f - ringProgress) * 0.35f
+                            }
+                            .border(
+                                width = 1.2.dp,
+                                color = if (isDarkSurface) Color.White else Color.Black,
+                                shape = RoundedCornerShape(10.dp),
+                            ),
+                    )
+                    // Pure black animated center pill (zero side colors)
+                    Box(
+                        modifier = Modifier
+                            .size(width = 42.dp, height = 30.dp)
+                            .graphicsLayer {
+                                scaleX = pillScale
+                                scaleY = pillScale
+                            }
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(Color.Black)
+                            .then(
+                                if (isDarkSurface) {
+                                    Modifier.border(
+                                        width = 1.dp,
+                                        color = Color.White.copy(alpha = 0.26f),
+                                        shape = RoundedCornerShape(9.dp),
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = "إنشاء بث مباشر أو إضافة منتج",
+                            tint = Color.White,
                             modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .size(width = 38.dp, height = 28.dp)
-                                .offset(x = 3.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(TikTokCyan),
+                                .size(21.dp)
+                                .graphicsLayer { rotationZ = iconAngle },
                         )
-                        // Pink offset pill (right in visual coordinates)
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .size(width = 38.dp, height = 28.dp)
-                                .offset(x = (-3).dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(TikTokPink),
-                        )
-                        // Solid center pill with crisp "+" icon
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .size(width = 38.dp, height = 28.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isDarkSurface) Color.White else TikTokInk),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = "إنشاء بث مباشر أو إضافة منتج",
-                                tint = if (isDarkSurface) TikTokInk else Color.White,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
                     }
                 }
 
@@ -298,33 +347,48 @@ fun TikTokHomeTopTabsBar(
     val inactiveColor = if (isLightTheme) TikTokInkMuted else Color.White.copy(alpha = 0.70f)
     val shadow = if (isLightTheme) null else Shadow(color = Color.Black.copy(alpha = 0.55f), blurRadius = 6f)
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Row(
             modifier = modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 6.dp, vertical = 6.dp),
+                .padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Left: Search Icon
+            // Start (Right in RTL): LIVE TV Icon (opens active broadcasts directory)
             IconButton(
-                onClick = onSearchClick,
-                modifier = Modifier.testTag("tiktok_top_search_button"),
+                onClick = onLiveTvClick,
+                modifier = Modifier.testTag("tiktok_top_live_button"),
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = "بحث",
-                    tint = activeColor,
-                    modifier = Modifier.size(26.dp),
-                )
+                Surface(
+                    color = Color.Transparent,
+                    shape = RoundedCornerShape(6.dp),
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Filled.LiveTv,
+                            contentDescription = "البثوث المباشرة المعروضة",
+                            tint = activeColor,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Text(
+                            text = "مباشر",
+                            color = activeColor,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                }
             }
 
-            // Center: لك | أتابعه | استكشف (RTL order right-to-left: استكشف ← أتابعه ← لك OR exact screenshot order!)
-            // Matching Screenshot 020834 & 021544 left-to-right visual order: لك  أتابعه  استكشف
+            // Center: المتجر | ريلز | البث | الإعدادات (RTL swipeable pager tabs)
             Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 HomeTopFeedTab.entries.forEach { tab ->
                     val isSelected = tab == selectedTab
@@ -337,23 +401,23 @@ fun TikTokHomeTopTabsBar(
                                 interactionSource = remember { MutableInteractionSource() },
                                 onClick = { onSelectTab(tab) },
                             )
-                            .padding(vertical = 6.dp)
+                            .padding(horizontal = 4.dp, vertical = 6.dp)
                             .testTag("home_top_tab_${tab.name}"),
                     ) {
                         Text(
                             text = tab.labelAr,
                             style = TextStyle(
                                 color = if (isSelected) activeColor else inactiveColor,
-                                fontSize = if (isSelected) 17.sp else 16.sp,
+                                fontSize = if (isSelected) 15.sp else 13.5.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                                 shadow = shadow,
                             ),
                             maxLines = 1,
                         )
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(3.dp))
                         Box(
                             modifier = Modifier
-                                .width(26.dp)
+                                .width(22.dp)
                                 .height(2.5.dp)
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(if (isSelected) activeColor else Color.Transparent),
@@ -362,30 +426,17 @@ fun TikTokHomeTopTabsBar(
                 }
             }
 
-            // Right: LIVE TV Icon (opens Go Live or jumps to live broadcasts!)
+            // End (Left in RTL): Search Icon
             IconButton(
-                onClick = onLiveTvClick,
-                modifier = Modifier.testTag("tiktok_top_live_button"),
+                onClick = onSearchClick,
+                modifier = Modifier.testTag("tiktok_top_search_button"),
             ) {
-                Surface(
-                    color = Color.Transparent,
-                    shape = RoundedCornerShape(6.dp),
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Filled.LiveTv,
-                            contentDescription = "البث المباشر",
-                            tint = activeColor,
-                            modifier = Modifier.size(24.dp),
-                        )
-                        Text(
-                            text = "مباشر",
-                            color = activeColor,
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-                    }
-                }
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = "بحث",
+                    tint = activeColor,
+                    modifier = Modifier.size(24.dp),
+                )
             }
         }
     }

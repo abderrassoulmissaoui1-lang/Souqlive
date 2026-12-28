@@ -658,6 +658,58 @@ class SouqLiveRepository(
         }
     }
 
+    suspend fun updateLiveStreamLocation(
+        streamId: String,
+        latitude: Double,
+        longitude: Double,
+    ): Result<Unit> {
+        if (streamId.startsWith("showcase_")) return Result.success(Unit)
+        val path = "live_streams/$streamId"
+        return try {
+            requireUserId()
+            require(isValidId(streamId))
+            val safeLat = latitude.coerceIn(-90.0, 90.0)
+            val safeLng = longitude.coerceIn(-180.0, 180.0)
+            db.collection("live_streams").document(streamId)
+                .update(
+                    mapOf(
+                        "latitude" to safeLat,
+                        "longitude" to safeLng,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    )
+                ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateDisplayName(displayName: String): Result<Unit> {
+        var path = "users"
+        return try {
+            val uid = requireUserId()
+            val cleanName = displayName.trim().take(60)
+            require(cleanName.length >= 2) { "الاسم يجب أن يتكون من حرفين على الأقل." }
+            val docRef = db.collection("users").document(uid)
+            path = docRef.path
+            docRef.update(
+                mapOf(
+                    "displayName" to cleanName,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun incrementLike(streamId: String): Result<Unit> {
         if (streamId.startsWith("showcase_")) return Result.success(Unit)
         val path = "live_streams/$streamId"

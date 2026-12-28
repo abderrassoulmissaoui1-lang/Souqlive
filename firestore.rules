@@ -201,9 +201,35 @@ service cloud.firestore {
         isValidTimestamp(data.createdAt);
     }
 
+    function isValidCategory(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 50 &&
+        (!('parent_id' in data) || data.parent_id == null || isValidId(data.parent_id)) &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        isValidTimestamp(data.updatedAt);
+    }
+
     // --- Collection: /admins/{adminUid} ---
     match /admins/{adminUid} {
       allow read, write: if false;
+    }
+
+    // --- Collection: /categories/{categoryId} (hierarchical via parent_id) ---
+    match /categories/{categoryId} {
+      allow get: if isSignedIn() && isValidId(categoryId);
+      allow list: if isSignedIn();
+
+      allow create: if isAdmin() &&
+        isValidId(categoryId) &&
+        incoming().keys().hasAll(['name', 'parent_id', 'sortOrder', 'updatedAt']) &&
+        incoming().keys().hasOnly(['name', 'parent_id', 'sortOrder', 'createdAt', 'updatedAt']) &&
+        isValidCategory(incoming());
+
+      allow update: if isAdmin() &&
+        isValidId(categoryId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'parent_id', 'sortOrder', 'updatedAt']) &&
+        isValidCategory(incoming());
+
+      allow delete: if isAdmin() && isValidId(categoryId);
     }
 
     // --- Collection: /users/{userId} ---

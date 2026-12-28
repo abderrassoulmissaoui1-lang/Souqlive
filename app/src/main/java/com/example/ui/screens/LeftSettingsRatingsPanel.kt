@@ -120,7 +120,6 @@ import com.example.data.model.AppCatalog
 import com.example.data.model.Friend
 import com.example.data.model.SellerKyc
 import com.example.data.model.UserProfile
-import com.example.ui.components.MoroccanFlagView
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppLanguage
 import com.example.ui.i18n.LocalAppStrings
@@ -203,6 +202,10 @@ fun LeftSettingsRatingsPanel(
     onAuthSuccess: (asMerchant: Boolean) -> Unit,
     onSignOut: () -> Unit,
     onOpenLoginSheet: (() -> Unit)? = null,
+    isEmbeddedInPager: Boolean = false,
+    walletCoins: Long = com.example.data.model.WalletDefaults.STARTER_COINS,
+    onLockedWalletClick: () -> Unit = {},
+    onLockedPromoteClick: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -277,8 +280,9 @@ fun LeftSettingsRatingsPanel(
         val rootModifier = Modifier
             .fillMaxSize()
             .background(TikTokBgLight)
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .let { base ->
+                if (isEmbeddedInPager) base else base.statusBarsPadding().navigationBarsPadding()
+            }
 
         Box(modifier = rootModifier) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -288,29 +292,31 @@ fun LeftSettingsRatingsPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(TikTokBgLight)
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .padding(horizontal = 8.dp, vertical = if (isEmbeddedInPager) 2.dp else 6.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Start,
-                        ) {
-                            IconButton(
-                                onClick = onBackToLive,
-                                modifier = Modifier.testTag("settings_back_to_live_button"),
+                        if (!isEmbeddedInPager) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Start,
                             ) {
-                                Icon(
-                                    imageVector = if (appLanguage.isRtl) Icons.AutoMirrored.Filled.ArrowForward else Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = s.backLabel,
-                                    tint = TikTokInk,
-                                    modifier = Modifier.size(26.dp),
-                                )
+                                IconButton(
+                                    onClick = onBackToLive,
+                                    modifier = Modifier.testTag("settings_back_to_live_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = if (appLanguage.isRtl) Icons.AutoMirrored.Filled.ArrowForward else Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = s.backLabel,
+                                        tint = TikTokInk,
+                                        modifier = Modifier.size(26.dp),
+                                    )
+                                }
                             }
                         }
                         Text(
                             text = "الإعدادات والخصوصية",
                             color = TikTokInk,
-                            fontSize = 28.sp,
+                            fontSize = if (isEmbeddedInPager) 23.sp else 28.sp,
                             fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                         )
@@ -398,6 +404,21 @@ fun LeftSettingsRatingsPanel(
                                                 }
                                             },
                                             testTag = "settings_btn_account_delivery",
+                                        )
+                                    }
+                                }
+
+                                // Section: المحفظة والترويج (مقفلة حالياً)
+                                item { TikTokSettingsSectionHeader("المحفظة والترويج (مقفلة حالياً)") }
+                                item {
+                                    TikTokSettingsGroupCard {
+                                        com.example.ui.components.LockedWalletSettingsRow(
+                                            coinBalance = walletCoins,
+                                            onLockedClick = onLockedWalletClick,
+                                        )
+                                        TikTokSettingsRowDivider()
+                                        com.example.ui.components.LockedPromoteSettingsRow(
+                                            onLockedClick = onLockedPromoteClick,
                                         )
                                     }
                                 }
@@ -597,156 +618,42 @@ fun LeftSettingsRatingsPanel(
                                     }
                                 }
 
-                                // Personal signature footer — Red & Black Moroccan Zellij ornament on top, geometric Zellij-styled name BELOW
+                                // Ultra-compact miniature signature strip below Version
                                 item {
-                                    Column(
+                                    Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(top = 12.dp, bottom = 24.dp)
-                                            .clip(RoundedCornerShape(20.dp))
-                                            .background(Color(0xFFF6F5F3))
-                                            .border(
-                                                width = 1.6.dp,
-                                                brush = Brush.linearGradient(
-                                                    colors = listOf(
-                                                        Color(0xFF0D0D12),
-                                                        Color(0xFFD90429),
-                                                        Color(0xFF0D0D12),
-                                                    )
-                                                ),
-                                                shape = RoundedCornerShape(20.dp),
-                                            )
-                                            .testTag("settings_creator_signature"),
+                                            .padding(top = 4.dp, bottom = 10.dp),
+                                        contentAlignment = Alignment.Center,
                                     ) {
-                                        // 1) Pure unobstructed red-and-black Moroccan Zellij & drones line-art drawing
-                                        Box(
+                                        Row(
                                             modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(148.dp)
-                                                .background(Color(0xFFF6F5F3)),
-                                        ) {
-                                            Image(
-                                                painter = painterResource(id = R.drawable.img_signature_lineart_ma_1797907439621),
-                                                contentDescription = "رسم خطي مغربي بالأحمر والأسود لفسيفساء الزليج والدرونات",
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
-                                            // Thin framing stripe at top edge
-                                            Box(
-                                                modifier = Modifier
-                                                    .align(Alignment.TopCenter)
-                                                    .fillMaxWidth()
-                                                    .height(3.dp)
-                                                    .background(
-                                                        Brush.horizontalGradient(
-                                                            listOf(Color(0xFF0D0D12), Color(0xFFD90429), Color(0xFF0D0D12))
-                                                        )
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(Color(0xFF0B0B0F))
+                                                .border(
+                                                    width = 1.dp,
+                                                    brush = Brush.horizontalGradient(
+                                                        listOf(Color(0xFF0D0D12), Color(0xFFD90429), Color(0xFF0D0D12))
                                                     ),
-                                            )
-                                        }
-
-                                        // 2) Geometric red-and-black Zellij mosaic tile divider ribbon
-                                        ZellijMosaicRibbon(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(16.dp),
-                                        )
-
-                                        // 3) Name placed cleanly BELOW the Zellij ornament, written in geometric Zellij tile style
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .background(Color(0xFF0B0B0F)),
-                                            contentAlignment = Alignment.Center,
+                                                    shape = RoundedCornerShape(999.dp),
+                                                )
+                                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                                .testTag("settings_creator_signature"),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         ) {
-                                            // Subtle inlaid diamond Zellij grid behind the name
-                                            Canvas(modifier = Modifier.matchParentSize()) {
-                                                val step = 18.dp.toPx()
-                                                val redLine = Color(0xFFD90429).copy(alpha = 0.22f)
-                                                var x = -size.height
-                                                while (x < size.width + size.height) {
-                                                    drawLine(
-                                                        color = redLine,
-                                                        start = Offset(x, 0f),
-                                                        end = Offset(x + size.height, size.height),
-                                                        strokeWidth = 1f,
-                                                    )
-                                                    drawLine(
-                                                        color = redLine,
-                                                        start = Offset(x + size.height, 0f),
-                                                        end = Offset(x, size.height),
-                                                        strokeWidth = 1f,
-                                                    )
-                                                    x += step
-                                                }
-                                            }
-
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 14.dp, vertical = 14.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                ) {
-                                                    ZellijEightPointStar(modifier = Modifier.size(18.dp))
-                                                    // Layered geometric mosaic tile typography (Reem Kufi)
-                                                    Box(contentAlignment = Alignment.Center) {
-                                                        // Crimson mosaic tile drop-layer
-                                                        Text(
-                                                            text = "عبد الرسول المساوي",
-                                                            style = TextStyle(
-                                                                fontFamily = ReemKufiFontFamily,
-                                                                fontWeight = FontWeight.Bold,
-                                                                fontSize = 24.sp,
-                                                                letterSpacing = 0.8.sp,
-                                                                color = Color(0xFFD90429),
-                                                            ),
-                                                            maxLines = 1,
-                                                            modifier = Modifier.padding(top = 2.dp, start = 2.dp),
-                                                        )
-                                                        // Crisp ivory tile face with geometric outline feel
-                                                        Text(
-                                                            text = "عبد الرسول المساوي",
-                                                            style = TextStyle(
-                                                                fontFamily = ReemKufiFontFamily,
-                                                                fontWeight = FontWeight.Bold,
-                                                                fontSize = 24.sp,
-                                                                letterSpacing = 0.8.sp,
-                                                                color = Color(0xFFF6F5F3),
-                                                                shadow = Shadow(
-                                                                    color = Color(0xFF000000),
-                                                                    offset = Offset(0f, 1.5f),
-                                                                    blurRadius = 3f,
-                                                                ),
-                                                            ),
-                                                            textAlign = TextAlign.Center,
-                                                            maxLines = 1,
-                                                        )
-                                                    }
-                                                    ZellijEightPointStar(modifier = Modifier.size(18.dp))
-                                                }
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                ) {
-                                                    MoroccanFlagView(modifier = Modifier.size(width = 18.dp, height = 12.dp))
-                                                    Text(
-                                                        text = "أربعاء العونات • المغرب",
-                                                        style = TextStyle(
-                                                            fontFamily = ReemKufiFontFamily,
-                                                            fontWeight = FontWeight.Normal,
-                                                            fontSize = 12.sp,
-                                                            letterSpacing = 0.4.sp,
-                                                            color = Color(0xFFFF4D6D),
-                                                        ),
-                                                        textAlign = TextAlign.Center,
-                                                    )
-                                                }
-                                            }
+                                            ZellijEightPointStar(modifier = Modifier.size(10.dp))
+                                            Text(
+                                                text = "عبد الرسول المساوي",
+                                                style = TextStyle(
+                                                    fontFamily = ReemKufiFontFamily,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 11.sp,
+                                                    color = Color(0xFFF6F5F3),
+                                                ),
+                                                maxLines = 1,
+                                            )
+                                            ZellijEightPointStar(modifier = Modifier.size(10.dp))
                                         }
                                     }
                                 }
@@ -1481,47 +1388,6 @@ private fun TikTokSettingsRowItem(
             tint = TikTokInkMuted.copy(alpha = 0.7f),
             modifier = Modifier.size(20.dp),
         )
-    }
-}
-
-@Composable
-private fun ZellijMosaicRibbon(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier.background(Color(0xFF0B0B0F))) {
-        val h = size.height
-        val tileW = h * 1.15f
-        val count = (size.width / tileW).toInt() + 2
-        val red = Color(0xFFD90429)
-        val ivory = Color(0xFFF6F5F3)
-        val black = Color(0xFF0B0B0F)
-
-        // Crisp top & bottom borders
-        drawLine(color = red, start = Offset(0f, 1f), end = Offset(size.width, 1f), strokeWidth = 2f)
-        drawLine(color = red, start = Offset(0f, h - 1f), end = Offset(size.width, h - 1f), strokeWidth = 2f)
-
-        for (i in 0 until count) {
-            val cx = i * tileW
-            val cy = h / 2f
-            val r = h * 0.42f
-            val diamond = Path().apply {
-                moveTo(cx, cy - r)
-                lineTo(cx + r, cy)
-                lineTo(cx, cy + r)
-                lineTo(cx - r, cy)
-                close()
-            }
-            drawPath(diamond, color = if (i % 2 == 0) red else ivory)
-            drawPath(diamond, color = black, style = Stroke(width = 1.2f))
-
-            val innerR = r * 0.45f
-            val innerDiamond = Path().apply {
-                moveTo(cx, cy - innerR)
-                lineTo(cx + innerR, cy)
-                lineTo(cx, cy + innerR)
-                lineTo(cx - innerR, cy)
-                close()
-            }
-            drawPath(innerDiamond, color = if (i % 2 == 0) ivory else red)
-        }
     }
 }
 
